@@ -1,8 +1,15 @@
 import { embed, embedMany } from "ai";
-import { google } from "@ai-sdk/google";
+import {
+    computeRetryDelayMs,
+    getEmbeddingDimensions,
+    getEmbeddingModelChain,
+    getRetryConfig,
+    instantiateEmbeddingModel,
+    parseModelSpec,
+    sleep,
+    type ResolvedModelSpec,
+} from "@/app/lib/ai-models";
 import { logger } from "@/app/lib/logger";
-
-export type EmbeddingModelId = "gemini-embedding-001" | (string & {});
 
 export type EmbeddingTaskType =
     | "SEMANTIC_SIMILARITY"
@@ -16,7 +23,7 @@ export type EmbeddingTaskType =
 
 export interface EmbedOptions {
     batchSize?: number;
-    model?: EmbeddingModelId;
+    model?: string;
     dimensions?: number;
     taskType?: EmbeddingTaskType;
     onBatchProgress?: (info: {
@@ -27,8 +34,75 @@ export interface EmbedOptions {
     }) => void;
 }
 
-const DEFAULT_EMBEDDING_MODEL: EmbeddingModelId = "gemini-embedding-001";
-const DEFAULT_EMBEDDING_DIMENSIONS = 1536;
+async function runWithModelRetries<T>(
+    operationLabel: string,
+    specs: ResolvedModelSpec[],
+    fn: (spec: ResolvedModelSpec) => Promise<T>
+): Promise<{ result: T; spec: ResolvedModelSpec }> {
+    const { attemptsPerModel, baseDelayMs } = getRetryConfig();
+    let lastError: unknown;
+
+    for (let modelIdx = 0; modelIdx < specs.length; modelIdx++) {
+        const spec = specs[modelIdx];
+
+        for (let attempt = 1; attempt <= attemptsPerModel; attempt++) {
+            try {
+                const result = await fn(spec);
+                return { result, spec };
+            } catch (error) {
+                lastError = error;
+                const message = error instanceof Error ? error.message : String(error);
+                const hasMoreAttempts = attempt < attemptsPerModel;
+                const hasNextModel = modelIdx < specs.length - 1;
+
+                logger.warn("EMBEDDING", `${operationLabel} attempt failed`, {
+                    provider: spec.provider,
+                    model: spec.modelId,
+                    attempt,
+                    attemptsPerModel,
+                    nextAction: hasMoreAttempts
+                        ? "retry_same_model"
+                        : hasNextModel
+                          ? `fallback_to_${specs[modelIdx + 1].modelId}`
+                          : "abort",
+                    error: message,
+                });
+
+                if (hasMoreAttempts || hasNextModel) {
+                    const delayMs = computeRetryDelayMs(attempt, baseDelayMs);
+                    await sleep(delayMs);
+                }
+            }
+        }
+    }
+
+    throw lastError instanceof Error
+        ? lastError
+        : new Error(`${operationLabel} failed across all configured models`);
+}
+
+function buildEmbeddingCallOptions(
+    spec: ResolvedModelSpec,
+    dimensions: number,
+    taskType: EmbeddingTaskType
+) {
+    if (spec.provider === "openai") {
+        return {
+            model: instantiateEmbeddingModel(spec),
+            dimensions,
+        };
+    }
+
+    return {
+        model: instantiateEmbeddingModel(spec),
+        providerOptions: {
+            google: {
+                outputDimensionality: dimensions,
+                taskType,
+            },
+        },
+    };
+}
 
 export async function embedTexts(
     texts: string[],
@@ -38,16 +112,18 @@ export async function embedTexts(
 
     const start = Date.now();
     const batchSize = Math.max(1, options.batchSize ?? 50);
-    const modelId: EmbeddingModelId = options.model ?? DEFAULT_EMBEDDING_MODEL;
-    const dimensions = options.dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
+    const specs = options.model
+        ? [parseModelSpec(options.model)]
+        : getEmbeddingModelChain();
+    const dimensions = options.dimensions ?? getEmbeddingDimensions();
     const taskType: EmbeddingTaskType = options.taskType ?? "RETRIEVAL_DOCUMENT";
     const totalBatches = Math.ceil(texts.length / batchSize);
     const vectors: number[][] = [];
     let totalTokens = 0;
+    let lastUsedSpec = specs[0];
 
     logger.info("EMBEDDING", "Starting batch embedding generation", {
-        provider: "google",
-        model: modelId,
+        modelChain: specs.map((s) => `${s.provider}:${s.modelId}`),
         textsCount: texts.length,
         batchSize,
         totalBatches,
@@ -64,26 +140,25 @@ export async function embedTexts(
             batchCount: batch.length,
         });
 
-        const res = await embedMany({
-            model: google.embedding(modelId),
-            values: batch,
-            providerOptions: {
-                google: {
-                    outputDimensionality: dimensions,
-                    taskType,
-                },
-            },
-        });
+        const { result: res, spec: usedSpec } = await runWithModelRetries(
+            `embedMany batch ${batchIndex}/${totalBatches}`,
+            specs,
+            async (spec) => {
+                const callOpts = buildEmbeddingCallOptions(spec, dimensions, taskType);
+                const out = await embedMany({
+                    ...callOpts,
+                    values: batch,
+                    maxRetries: 0,
+                });
 
-        if (!res.embeddings || res.embeddings.length !== batch.length) {
-            logger.error("EMBEDDING", "Embedding count mismatch from AI SDK", {
-                expected: batch.length,
-                received: res.embeddings?.length ?? 0,
-                batchIndex,
-            });
-            throw new Error("Unexpected embedding response count from Google Gemini");
-        }
+                if (!out.embeddings || out.embeddings.length !== batch.length) {
+                    throw new Error("Unexpected embedding response count");
+                }
+                return out;
+            }
+        );
 
+        lastUsedSpec = usedSpec;
         totalTokens += res.usage?.tokens ?? 0;
 
         for (const vector of res.embeddings) {
@@ -91,6 +166,8 @@ export async function embedTexts(
         }
 
         logger.info("EMBEDDING", `Completed batch ${batchIndex}/${totalBatches}`, {
+            provider: usedSpec.provider,
+            model: usedSpec.modelId,
             embeddedSoFar: vectors.length,
             totalTexts: texts.length,
             batchTokens: res.usage?.tokens ?? null,
@@ -107,8 +184,8 @@ export async function embedTexts(
     }
 
     logger.info("EMBEDDING", "Completed all embedding batches", {
-        provider: "google",
-        model: modelId,
+        provider: lastUsedSpec.provider,
+        model: lastUsedSpec.modelId,
         totalVectors: vectors.length,
         vectorDimensions: vectors[0]?.length ?? null,
         totalTokens,
@@ -123,32 +200,35 @@ export async function embedQuery(
     options: Omit<EmbedOptions, "batchSize" | "onBatchProgress"> = {}
 ): Promise<number[]> {
     const start = Date.now();
-    const modelId: EmbeddingModelId = options.model ?? DEFAULT_EMBEDDING_MODEL;
-    const dimensions = options.dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
+    const specs = options.model
+        ? [parseModelSpec(options.model)]
+        : getEmbeddingModelChain();
+    const dimensions = options.dimensions ?? getEmbeddingDimensions();
     const taskType: EmbeddingTaskType = options.taskType ?? "RETRIEVAL_QUERY";
 
     logger.info("EMBEDDING", "Embedding user query", {
-        provider: "google",
-        model: modelId,
+        modelChain: specs.map((s) => `${s.provider}:${s.modelId}`),
         dimensions,
         taskType,
         queryLength: query.length,
     });
 
-    const res = await embed({
-        model: google.embedding(modelId),
-        value: query,
-        providerOptions: {
-            google: {
-                outputDimensionality: dimensions,
-                taskType,
-            },
-        },
-    });
+    const { result: res, spec: usedSpec } = await runWithModelRetries(
+        "embedQuery",
+        specs,
+        async (spec) => {
+            const callOpts = buildEmbeddingCallOptions(spec, dimensions, taskType);
+            return embed({
+                ...callOpts,
+                value: query,
+                maxRetries: 0,
+            });
+        }
+    );
 
     logger.info("EMBEDDING", "User query embedded", {
-        provider: "google",
-        model: modelId,
+        provider: usedSpec.provider,
+        model: usedSpec.modelId,
         vectorDimensions: res.embedding.length,
         tokens: res.usage?.tokens ?? null,
         durationMs: Date.now() - start,

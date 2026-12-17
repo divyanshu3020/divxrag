@@ -127,8 +127,6 @@ async function runIngestionPipeline(
         chunks.map((c) => c.content),
         {
             batchSize: 50,
-            model: "gemini-embedding-001",
-            dimensions: 1536,
             taskType: "RETRIEVAL_DOCUMENT",
             onBatchProgress: ({ batchIndex, totalBatches, embeddedCount, totalCount }) => {
                 emit(

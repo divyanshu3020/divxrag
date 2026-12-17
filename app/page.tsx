@@ -1,3 +1,5 @@
+import { RagWorkspace } from "@/app/components/RagWorkspace";
+
 export default function Home() {
-  return <div> root page</div>;
+    return <RagWorkspace />;
 }

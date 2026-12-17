@@ -1,0 +1,373 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+export interface IngestProgressItem {
+    stage: string;
+    message: string;
+    timestamp: string;
+    type: "progress" | "complete" | "error";
+}
+
+export interface IngestCompleteData {
+    documentId: string;
+    fileName: string;
+    totalPages: number;
+    pagesCount: number;
+    chunksCount: number;
+    insertedChunksCount: number;
+    durationMs: number;
+}
+
+interface PdfDropzoneProps {
+    onIngestComplete: (result: IngestCompleteData) => void;
+}
+
+function validatePdfFile(file: File): string | null {
+    const isPdfExt = file.name.toLowerCase().endsWith(".pdf");
+    const isPdfMime =
+        file.type === "application/pdf" ||
+        file.type === "" ||
+        file.type === "application/x-pdf";
+
+    if (!isPdfExt || !isPdfMime) {
+        return `Rejected "${file.name}": Only PDF files (.pdf) are allowed.`;
+    }
+    if (file.size === 0) {
+        return `Rejected "${file.name}": File is empty.`;
+    }
+    return null;
+}
+
+const STAGE_ORDER = [
+    { key: "validating", label: "Checking file" },
+    { key: "db_check", label: "Preparing workspace" },
+    { key: "extracting", label: "Reading pages" },
+    { key: "chunking", label: "Organizing passages" },
+    { key: "embedding", label: "Indexing content" },
+    { key: "storing", label: "Saving to library" },
+] as const;
+
+export function PdfDropzone({ onIngestComplete }: PdfDropzoneProps) {
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const [dragState, setDragState] = useState<"idle" | "valid" | "invalid">("idle");
+    const [isUploading, setIsUploading] = useState(false);
+    const [activeFileName, setActiveFileName] = useState<string | null>(null);
+    const [currentStage, setCurrentStage] = useState<string | null>(null);
+    const [logs, setLogs] = useState<IngestProgressItem[]>([]);
+    const [showLogs, setShowLogs] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [lastSuccess, setLastSuccess] = useState<IngestCompleteData | null>(null);
+
+    const uploadSinglePdf = async (file: File) => {
+        setIsUploading(true);
+        setActiveFileName(file.name);
+        setCurrentStage("validating");
+        setErrorMsg(null);
+        setLastSuccess(null);
+        setLogs([
+            {
+                stage: "validating",
+                message: `Uploading "${file.name}" (${(file.size / 1024).toFixed(1)} KB)...`,
+                timestamp: new Date().toISOString(),
+                type: "progress",
+            },
+        ]);
+
+        try {
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const response = await fetch("/api/ingest?stream=1", {
+                method: "POST",
+                headers: {
+                    Accept: "application/x-ndjson",
+                },
+                body: formData,
+            });
+
+            if (!response.ok) {
+                const errJson = (await response.json().catch(() => null)) as {
+                    error?: string;
+                } | null;
+                throw new Error(errJson?.error ?? `Upload failed (${response.status})`);
+            }
+
+            if (!response.body) {
+                throw new Error("Empty response stream from upload endpoint");
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split("\n");
+                buffer = lines.pop() ?? "";
+
+                for (const line of lines) {
+                    const trimmed = line.trim();
+                    if (!trimmed) continue;
+
+                    const event = JSON.parse(trimmed) as {
+                        type: "progress" | "complete" | "error";
+                        stage: string;
+                        message: string;
+                        detail?: IngestCompleteData;
+                        timestamp: string;
+                    };
+
+                    setCurrentStage(event.stage);
+                    setLogs((prev) => [
+                        ...prev,
+                        {
+                            stage: event.stage,
+                            message: event.message,
+                            timestamp: event.timestamp,
+                            type: event.type,
+                        },
+                    ]);
+
+                    if (event.type === "error") {
+                        throw new Error(event.message);
+                    }
+
+                    if (event.type === "complete" && event.detail) {
+                        setLastSuccess(event.detail);
+                        onIngestComplete(event.detail);
+                    }
+                }
+            }
+        } catch (err) {
+            const message = err instanceof Error ? err.message : "Failed to process PDF";
+            setErrorMsg(message);
+            setCurrentStage("failed");
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleFiles = async (fileList: FileList | null) => {
+        if (!fileList || fileList.length === 0 || isUploading) return;
+
+        const files = Array.from(fileList);
+        for (const file of files) {
+            const validationError = validatePdfFile(file);
+            if (validationError) {
+                setErrorMsg(validationError);
+                return;
+            }
+        }
+
+        for (const file of files) {
+            await uploadSinglePdf(file);
+        }
+    };
+
+    const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (isUploading) return;
+
+        const items = Array.from(e.dataTransfer.items ?? []);
+        const hasNonPdfItem = items.some(
+            (item) =>
+                item.kind === "file" &&
+                item.type !== "" &&
+                item.type !== "application/pdf"
+        );
+
+        setDragState(hasNonPdfItem ? "invalid" : "valid");
+    };
+
+    const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragState("idle");
+    };
+
+    const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragState("idle");
+        await handleFiles(e.dataTransfer.files);
+    };
+
+    const currentStageIdx = STAGE_ORDER.findIndex((s) => s.key === currentStage);
+    const progressPct =
+        currentStage === "done"
+            ? 100
+            : currentStageIdx >= 0
+              ? Math.round(((currentStageIdx + 1) / STAGE_ORDER.length) * 90)
+              : 0;
+    const latestLog = logs[logs.length - 1];
+
+    return (
+        <div className="min-w-0 space-y-2.5">
+            <div
+                role="button"
+                tabIndex={0}
+                onClick={() => !isUploading && inputRef.current?.click()}
+                onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && !isUploading) {
+                        e.preventDefault();
+                        inputRef.current?.click();
+                    }
+                }}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={[
+                    "rounded-2xl border border-dashed px-4 py-5 text-center transition-all duration-200 select-none",
+                    isUploading ? "cursor-wait opacity-85" : "cursor-pointer",
+                    dragState === "valid"
+                        ? "border-slate-300/60 bg-white/[0.07]"
+                        : dragState === "invalid"
+                          ? "border-rose-400/60 bg-rose-500/10"
+                          : "border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]",
+                ].join(" ")}
+            >
+                <input
+                    ref={inputRef}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    multiple
+                    disabled={isUploading}
+                    className="hidden"
+                    onChange={(e) => {
+                        void handleFiles(e.target.files);
+                        e.target.value = "";
+                    }}
+                />
+
+                {dragState === "invalid" ? (
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium text-rose-300">
+                            Only PDF files are accepted
+                        </p>
+                        <p className="mt-1 text-[11px] text-rose-300/70">
+                            Other file types will be rejected
+                        </p>
+                    </div>
+                ) : isUploading ? (
+                    <div className="w-full min-w-0">
+                        <p className="truncate text-xs font-medium text-zinc-100">
+                            Processing {activeFileName}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-300">
+                            {STAGE_ORDER[Math.max(0, currentStageIdx)]?.label ?? "Working"}...
+                        </p>
+                    </div>
+                ) : (
+                    <div>
+                        <p className="font-serif text-[16px] text-zinc-100">
+                            Drop a PDF here, or{" "}
+                            <span className="italic underline decoration-zinc-500 underline-offset-3">
+                                browse
+                            </span>
+                        </p>
+                        <p className="mt-1 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                            PDF files only
+                        </p>
+                    </div>
+                )}
+            </div>
+
+            {errorMsg && (
+                <div className="flex items-start justify-between gap-2 rounded-xl bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
+                    <span className="min-w-0 flex-1 break-words leading-relaxed">
+                        {errorMsg}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setErrorMsg(null)}
+                        className="shrink-0 text-[11px] text-rose-300/80 hover:text-rose-100"
+                    >
+                        Dismiss
+                    </button>
+                </div>
+            )}
+
+            {(isUploading || lastSuccess || logs.length > 0) && (
+                <div className="min-w-0 rounded-xl bg-white/[0.03] px-3 py-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate font-medium text-zinc-200">
+                            {lastSuccess
+                                ? `Added ${lastSuccess.chunksCount} passages`
+                                : isUploading
+                                  ? "Preparing document"
+                                  : "Status"}
+                        </span>
+
+                        {lastSuccess ? (
+                            <span className="shrink-0 font-mono text-[10.5px] text-emerald-300">
+                                {(lastSuccess.durationMs / 1000).toFixed(1)}s
+                            </span>
+                        ) : (
+                            <span className="shrink-0 font-mono text-[10.5px] text-slate-300">
+                                {progressPct}%
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                            style={{ width: `${progressPct}%` }}
+                            className={[
+                                "h-full rounded-full transition-all duration-300",
+                                currentStage === "failed"
+                                    ? "bg-rose-400"
+                                    : currentStage === "done"
+                                      ? "bg-emerald-400"
+                                      : "bg-slate-300",
+                            ].join(" ")}
+                        />
+                    </div>
+
+                    {latestLog && (
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                            <p className="min-w-0 flex-1 truncate text-[11px] text-zinc-400">
+                                {latestLog.message}
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => setShowLogs((prev) => !prev)}
+                                className="shrink-0 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-200"
+                            >
+                                {showLogs ? "Hide log" : "Details"}
+                            </button>
+                        </div>
+                    )}
+
+                    {showLogs && (
+                        <div className="mt-2 max-h-28 space-y-1 overflow-x-hidden overflow-y-auto rounded-lg bg-black/30 p-2 font-mono text-[10.5px]">
+                            {logs.map((item, idx) => (
+                                <div
+                                    key={`${item.timestamp}-${idx}`}
+                                    className={[
+                                        "break-words leading-snug",
+                                        item.type === "error"
+                                            ? "text-rose-300"
+                                            : item.type === "complete"
+                                              ? "text-emerald-300"
+                                              : "text-zinc-400",
+                                    ].join(" ")}
+                                >
+                                    <span className="text-zinc-600">
+                                        {new Date(item.timestamp).toLocaleTimeString()}
+                                    </span>{" "}
+                                    {item.message}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}

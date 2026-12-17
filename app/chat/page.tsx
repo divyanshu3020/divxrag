@@ -1,6 +1,5 @@
-export default function ChatPage() {
+import { RagWorkspace } from "@/app/components/RagWorkspace";
 
-    return (
-        <div>hi</div>
-    )
+export default function ChatPage() {
+    return <RagWorkspace />;
 }

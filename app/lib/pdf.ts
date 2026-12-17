@@ -1,4 +1,31 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { PDFParse } from "pdf-parse";
+import { logger } from "@/app/lib/logger";
+
+let workerConfigured = false;
+
+function ensurePdfWorkerConfigured(): void {
+    if (workerConfigured) return;
+
+    const candidatePaths = [
+        path.join(process.cwd(), "node_modules", "pdfjs-dist", "legacy", "build", "pdf.worker.mjs"),
+        path.join(process.cwd(), "node_modules", "pdf-parse", "dist", "pdf-parse", "esm", "pdf.worker.mjs"),
+    ];
+
+    for (const candidate of candidatePaths) {
+        if (fs.existsSync(candidate)) {
+            const workerUrl = pathToFileURL(candidate).href;
+            PDFParse.setWorker(workerUrl);
+            workerConfigured = true;
+            logger.debug("PDF", "Configured pdf.js workerSrc", { workerUrl });
+            return;
+        }
+    }
+
+    logger.warn("PDF", "Could not locate local pdf.worker.mjs; falling back to default worker resolution");
+}
 
 export interface PdfPageText {
     pageNumber: number;
@@ -14,6 +41,12 @@ export interface ExtractedPdfResult {
 export async function extractPdfPages(
     data: Buffer | Uint8Array
 ): Promise<ExtractedPdfResult> {
+    const start = Date.now();
+    logger.info("PDF", "Starting PDF text extraction", {
+        byteLength: data.byteLength,
+    });
+
+    ensurePdfWorkerConfigured();
     const parser = new PDFParse({ data });
 
     try {
@@ -33,16 +66,32 @@ export async function extractPdfPages(
                     : [];
 
         const nonEmptyPages = candidatePages.filter((p) => p.text.length > 0);
+        const totalPages =
+            typeof result.total === "number"
+                ? result.total
+                : candidatePages.length;
+        const fullText = result.text ?? nonEmptyPages.map((p) => p.text).join("\n\n");
+
+        logger.info("PDF", "Completed PDF text extraction", {
+            totalPages,
+            nonEmptyPages: nonEmptyPages.length,
+            totalCharacters: fullText.length,
+            durationMs: Date.now() - start,
+        });
 
         return {
-            text: result.text ?? nonEmptyPages.map((p) => p.text).join("\n\n"),
+            text: fullText,
             pages: nonEmptyPages,
-            totalPages:
-                typeof result.total === "number"
-                    ? result.total
-                    : candidatePages.length,
+            totalPages,
         };
+    } catch (error) {
+        logger.error("PDF", "Failed to extract text from PDF", {
+            error: error instanceof Error ? error.message : String(error),
+            durationMs: Date.now() - start,
+        });
+        throw error;
     } finally {
         await parser.destroy();
+        logger.debug("PDF", "PDF parser resources released");
     }
 }

@@ -9,6 +9,7 @@ export type LogScope =
     | "VECTOR-STORE"
     | "RAG"
     | "CHAT"
+    | "GUARDRAIL"
     | "HEALTH"
     | "DOCUMENTS";
 
@@ -55,6 +56,7 @@ const SCOPE_COLORS: Record<LogScope, string> = {
     "VECTOR-STORE": ANSI.blue,
     RAG: ANSI.brightGreen,
     CHAT: ANSI.green,
+    GUARDRAIL: ANSI.red,
     DOCUMENTS: ANSI.cyan,
 };
 

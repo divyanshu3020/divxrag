@@ -2,13 +2,6 @@ import { Pool } from "pg";
 import pgvector from "pgvector/pg";
 import { logger } from "@/app/lib/logger";
 
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-    logger.error("DB", "DATABASE_URL environment variable is missing");
-    throw new Error("DATABASE_URL is required");
-}
-
 interface DbRuntimeState {
     poolInitializedAt: string;
     connectCount: number;
@@ -43,12 +36,20 @@ export interface DbStatusResult {
     error?: string;
 }
 
-function getSafeConnectionInfo(connStr: string): {
+function getSafeConnectionInfo(connStr: string | undefined): {
     host: string;
     port: string;
     database: string;
     sslMode: string;
 } {
+    if (!connStr) {
+        return {
+            host: "unconfigured",
+            port: "5432",
+            database: "unknown",
+            sslMode: "unknown",
+        };
+    }
     try {
         const url = new URL(connStr);
         return {
@@ -66,8 +67,6 @@ function getSafeConnectionInfo(connStr: string): {
         };
     }
 }
-
-const safeConnInfo = getSafeConnectionInfo(connectionString);
 
 const globalForDb = globalThis as typeof globalThis & {
     __pgPool?: Pool;
@@ -87,6 +86,13 @@ const dbState: DbRuntimeState =
 globalForDb.__pgPoolState = dbState;
 
 function createPool(): Pool {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+        logger.error("DB", "DATABASE_URL environment variable is missing");
+        throw new Error("DATABASE_URL is required");
+    }
+
+    const safeConnInfo = getSafeConnectionInfo(connectionString);
     logger.info("DB", "Initializing PostgreSQL connection pool", {
         host: safeConnInfo.host,
         port: safeConnInfo.port,
@@ -156,17 +162,27 @@ function createPool(): Pool {
     return pool;
 }
 
-export const db: Pool = globalForDb.__pgPool ?? createPool();
-
-if (process.env.NODE_ENV !== "production") {
-    globalForDb.__pgPool = db;
+function getPool(): Pool {
+    if (!globalForDb.__pgPool) {
+        globalForDb.__pgPool = createPool();
+    }
+    return globalForDb.__pgPool;
 }
+
+export const db: Pool = new Proxy({} as Pool, {
+    get(_target, prop) {
+        const pool = getPool();
+        const value = Reflect.get(pool, prop, pool);
+        return typeof value === "function" ? value.bind(pool) : value;
+    },
+});
 
 export const toVectorSql = pgvector.toSql;
 
 export async function checkDbStatus(): Promise<DbStatusResult> {
     const start = Date.now();
     const checkedAt = new Date().toISOString();
+    const safeConnInfo = getSafeConnectionInfo(process.env.DATABASE_URL);
 
     logger.info("DB", "Running database connection and schema health check", {
         host: safeConnInfo.host,
@@ -174,20 +190,21 @@ export async function checkDbStatus(): Promise<DbStatusResult> {
     });
 
     try {
-        const pingRes = await db.query<{
+        const pool = getPool();
+        const pingRes = await pool.query<{
             database_name: string;
             server_time: string;
         }>("SELECT current_database() AS database_name, NOW()::text AS server_time");
 
         const database = pingRes.rows[0]?.database_name ?? safeConnInfo.database;
 
-        const extRes = await db.query<{ extversion: string }>(
+        const extRes = await pool.query<{ extversion: string }>(
             "SELECT extversion FROM pg_extension WHERE extname = 'vector' LIMIT 1"
         );
         const pgvectorVersion = extRes.rows[0]?.extversion ?? null;
         const pgvectorInstalled = pgvectorVersion !== null;
 
-        const tablesRes = await db.query<{
+        const tablesRes = await pool.query<{
             docs_table: string | null;
             chunks_table: string | null;
         }>(
@@ -202,7 +219,7 @@ export async function checkDbStatus(): Promise<DbStatusResult> {
         let chunksCount = 0;
 
         if (tablesReady) {
-            const countsRes = await db.query<{
+            const countsRes = await pool.query<{
                 documents_count: number;
                 chunks_count: number;
             }>(`
@@ -232,9 +249,9 @@ export async function checkDbStatus(): Promise<DbStatusResult> {
             documentsCount,
             chunksCount,
             pool: {
-                totalCount: db.totalCount,
-                idleCount: db.idleCount,
-                waitingCount: db.waitingCount,
+                totalCount: pool.totalCount,
+                idleCount: pool.idleCount,
+                waitingCount: pool.waitingCount,
                 connectCount: dbState.connectCount,
                 pgvectorRegistered: dbState.pgvectorRegistered,
                 poolInitializedAt: dbState.poolInitializedAt,
@@ -253,14 +270,15 @@ export async function checkDbStatus(): Promise<DbStatusResult> {
             tablesReady,
             documentsCount,
             chunksCount,
-            poolTotal: db.totalCount,
-            poolIdle: db.idleCount,
+            poolTotal: pool.totalCount,
+            poolIdle: pool.idleCount,
         });
 
         return status;
     } catch (error) {
         const latencyMs = Date.now() - start;
         const message = error instanceof Error ? error.message : String(error);
+        const existingPool = globalForDb.__pgPool;
         dbState.lastError = message;
         dbState.lastErrorAt = checkedAt;
 
@@ -282,9 +300,9 @@ export async function checkDbStatus(): Promise<DbStatusResult> {
             documentsCount: 0,
             chunksCount: 0,
             pool: {
-                totalCount: db.totalCount,
-                idleCount: db.idleCount,
-                waitingCount: db.waitingCount,
+                totalCount: existingPool?.totalCount ?? 0,
+                idleCount: existingPool?.idleCount ?? 0,
+                waitingCount: existingPool?.waitingCount ?? 0,
                 connectCount: dbState.connectCount,
                 pgvectorRegistered: dbState.pgvectorRegistered,
                 poolInitializedAt: dbState.poolInitializedAt,

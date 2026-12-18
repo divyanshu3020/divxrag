@@ -15,7 +15,7 @@ function ensurePdfWorkerConfigured(): void {
     ];
 
     for (const candidate of candidatePaths) {
-        if (fs.existsSync(candidate)) {
+        if (fs.existsSync(/*turbopackIgnore: true*/ candidate)) {
             const workerUrl = pathToFileURL(candidate).href;
             PDFParse.setWorker(workerUrl);
             workerConfigured = true;

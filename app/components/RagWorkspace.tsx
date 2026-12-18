@@ -140,7 +140,9 @@ function DepthDropdown({
                 className="flex items-center gap-2 rounded-xl bg-white/[0.05] px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:bg-white/[0.09] hover:text-white"
             >
                 <span className="text-zinc-500">Depth</span>
-                <span className="font-medium text-zinc-100">{current.label}</span>
+                <span className="hidden font-medium text-zinc-100 sm:inline">
+                    {current.label}
+                </span>
                 <span className="font-mono text-[11px] text-zinc-400">
                     {current.value}
                 </span>
@@ -382,7 +384,7 @@ export function RagWorkspace() {
             {/* Sidebar */}
             <aside
                 className={[
-                    "fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col border-r border-white/[0.06] bg-black/25 backdrop-blur-xl transition-transform duration-200 lg:static lg:translate-x-0",
+                    "fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col border-r border-white/[0.06] bg-[#090c14]/95 backdrop-blur-xl transition-transform duration-200 lg:static lg:translate-x-0 lg:bg-black/25",
                     mobileSidebarOpen ? "translate-x-0" : "-translate-x-full",
                 ].join(" ")}
             >
@@ -399,7 +401,7 @@ export function RagWorkspace() {
                     <button
                         type="button"
                         onClick={() => setMobileSidebarOpen(false)}
-                        className="text-xs text-zinc-400 hover:text-zinc-200 lg:hidden"
+                        className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/[0.1] hover:text-white lg:hidden"
                     >
                         Close
                     </button>
@@ -519,7 +521,7 @@ export function RagWorkspace() {
                                             <button
                                                 type="button"
                                                 onClick={() => void handleDeleteDocument(doc.id)}
-                                                className="shrink-0 text-[11px] text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:text-rose-300"
+                                                className="shrink-0 text-[11px] text-zinc-500 opacity-100 transition-opacity hover:text-rose-300 lg:opacity-0 lg:group-hover:opacity-100"
                                             >
                                                 Remove
                                             </button>
@@ -535,30 +537,31 @@ export function RagWorkspace() {
             {/* Main Chat Canvas */}
             <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
                 {/* Header */}
-                <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3.5 sm:px-8">
-                    <div className="flex min-w-0 items-center gap-3">
+                <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-white/[0.06] px-4 py-3 sm:gap-3 sm:px-8 sm:py-3.5">
+                    <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                         <button
                             type="button"
                             onClick={() => setMobileSidebarOpen(true)}
-                            className="shrink-0 rounded-lg bg-white/[0.05] px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/[0.09] lg:hidden"
+                            className="shrink-0 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.1] lg:hidden"
                         >
                             Library
                         </button>
                         <div className="min-w-0">
                             <p className="truncate text-xs text-zinc-400">
-                                Scope: <span className="text-zinc-200">{scopeLabel}</span>
+                                <span className="hidden sm:inline">Scope: </span>
+                                <span className="text-zinc-200">{scopeLabel}</span>
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
                         <DepthDropdown value={topK} onChange={setTopK} />
 
                         {messages.length > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setMessages([])}
-                                className="rounded-xl bg-white/[0.05] px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:bg-white/[0.09] hover:text-white"
+                                className="rounded-xl bg-white/[0.05] px-2.5 py-1.5 text-xs text-zinc-300 transition-colors hover:bg-white/[0.09] hover:text-white sm:px-3"
                             >
                                 New chat
                             </button>
@@ -567,11 +570,11 @@ export function RagWorkspace() {
                 </header>
 
                 {/* Messages */}
-                <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-8 sm:px-10">
-                    <div className="mx-auto max-w-2xl space-y-8">
+                <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
+                    <div className="mx-auto max-w-2xl space-y-6 sm:space-y-8">
                         {messages.length === 0 ? (
-                            <div className="py-16">
-                                <h2 className="font-serif text-3xl font-normal tracking-tight text-white sm:text-4xl">
+                            <div className="py-8 sm:py-16">
+                                <h2 className="font-serif text-[28px] leading-tight font-normal tracking-tight text-white sm:text-4xl">
                                     Ask anything about{" "}
                                     <span className="italic text-zinc-400">your documents.</span>
                                 </h2>
@@ -581,22 +584,31 @@ export function RagWorkspace() {
                                 </p>
 
                                 {documents.length > 0 ? (
-                                    <div className="mt-7 flex flex-wrap gap-2">
+                                    <div className="mt-6 flex flex-wrap gap-2 sm:mt-7">
                                         {STARTER_PROMPTS.map((prompt) => (
                                             <button
                                                 key={prompt}
                                                 type="button"
                                                 onClick={() => void submitQuery(prompt)}
-                                                className="rounded-full bg-white/[0.04] px-4 py-2 text-xs text-zinc-300 transition-colors hover:bg-white/[0.09] hover:text-white"
+                                                className="rounded-full bg-white/[0.04] px-3.5 py-2 text-left text-xs text-zinc-300 transition-colors hover:bg-white/[0.09] hover:text-white sm:px-4"
                                             >
                                                 {prompt}
                                             </button>
                                         ))}
                                     </div>
                                 ) : (
-                                    <p className="mt-6 text-xs text-zinc-500">
-                                        Upload a PDF in the sidebar to begin.
-                                    </p>
+                                    <>
+                                        <p className="mt-6 hidden text-xs text-zinc-500 lg:block">
+                                            Upload a PDF in the sidebar to begin.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => setMobileSidebarOpen(true)}
+                                            className="mt-5 rounded-xl bg-white/[0.07] px-4 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.12] lg:hidden"
+                                        >
+                                            Open Library to upload a PDF
+                                        </button>
+                                    </>
                                 )}
                             </div>
                         ) : (
@@ -607,7 +619,7 @@ export function RagWorkspace() {
                                 if (isUser) {
                                     return (
                                         <div key={message.id} className="flex justify-end">
-                                            <div className="max-w-[82%] rounded-2xl bg-white/[0.08] px-4 py-2.5 text-[14px] leading-relaxed text-white">
+                                            <div className="max-w-[88%] rounded-2xl bg-white/[0.08] px-4 py-2.5 text-[14px] leading-relaxed text-white sm:max-w-[82%]">
                                                 <p className="break-words whitespace-pre-wrap">
                                                     {text}
                                                 </p>
@@ -650,7 +662,7 @@ export function RagWorkspace() {
                 </div>
 
                 {/* Composer */}
-                <div className="shrink-0 px-5 pt-2 pb-5 sm:px-10">
+                <div className="shrink-0 px-3.5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-10 sm:pb-5">
                     <form
                         onSubmit={handleFormSubmit}
                         className="mx-auto flex max-w-2xl items-end gap-2 rounded-2xl bg-white/[0.045] p-2 backdrop-blur-md transition-colors focus-within:bg-white/[0.065]"
@@ -670,7 +682,7 @@ export function RagWorkspace() {
                                     ? "Upload a PDF first, then ask a question..."
                                     : "Ask a question..."
                             }
-                            className="max-h-36 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                            className="max-h-36 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:text-sm"
                         />
 
                         {isStreaming ? (

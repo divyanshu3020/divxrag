@@ -33,7 +33,9 @@ const ANSI = {
     white: "\x1b[97m",
 } as const;
 
-const useColor = process.env.NO_COLOR === undefined;
+const isWorkersRuntime =
+    typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+const useColor = !isWorkersRuntime && process.env.NO_COLOR === undefined;
 
 function paint(code: string, text: string): string {
     return useColor ? `${code}${text}${ANSI.reset}` : text;

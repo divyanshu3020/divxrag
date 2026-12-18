@@ -92,27 +92,30 @@ const dbState: DbRuntimeState =
 
 globalForDb.__pgPoolState = dbState;
 
-async function resolveDatabaseUrl(): Promise<string> {
-    if (process.env.DATABASE_URL) {
-        return process.env.DATABASE_URL;
-    }
-
+async function resolveDatabaseConfig(): Promise<{
+    connectionString: string;
+    isHyperdrive: boolean;
+}> {
     if (isWorkersRuntime()) {
         try {
             const { getCloudflareContext } = await import("@opennextjs/cloudflare");
             const ctx = await getCloudflareContext({ async: true });
             const envObj = ctx.env as unknown as Record<string, unknown>;
-            const cfDbUrl = envObj.DATABASE_URL;
-            if (typeof cfDbUrl === "string" && cfDbUrl.length > 0) {
-                return cfDbUrl;
-            }
             const hyperdrive = envObj.HYPERDRIVE as { connectionString?: string } | undefined;
             if (hyperdrive?.connectionString) {
-                return hyperdrive.connectionString;
+                return { connectionString: hyperdrive.connectionString, isHyperdrive: true };
+            }
+            const cfDbUrl = envObj.DATABASE_URL;
+            if (typeof cfDbUrl === "string" && cfDbUrl.length > 0) {
+                return { connectionString: cfDbUrl, isHyperdrive: false };
             }
         } catch {
-            // Fall through to missing DATABASE_URL error
+            // Fall through to process.env.DATABASE_URL
         }
+    }
+
+    if (process.env.DATABASE_URL) {
+        return { connectionString: process.env.DATABASE_URL, isHyperdrive: false };
     }
 
     logger.error("DB", "DATABASE_URL environment variable is missing");
@@ -204,18 +207,19 @@ function getPool(): Pool {
 }
 
 async function createWorkerClient(): Promise<Client> {
-    const connectionString = await resolveDatabaseUrl();
+    const { connectionString, isHyperdrive } = await resolveDatabaseConfig();
     const safeConnInfo = getSafeConnectionInfo(connectionString);
 
     logger.debug("DB", "Opening per-request PostgreSQL client for Workers", {
         host: safeConnInfo.host,
         port: safeConnInfo.port,
         database: safeConnInfo.database,
+        isHyperdrive,
     });
 
     const client = new Client({
         connectionString,
-        ssl: { rejectUnauthorized: false },
+        ...(isHyperdrive ? {} : { ssl: true }),
     });
 
     await client.connect();
@@ -303,13 +307,14 @@ export async function checkDbStatus(): Promise<DbStatusResult> {
     let safeConnInfo = getSafeConnectionInfo(process.env.DATABASE_URL);
 
     try {
-        const resolvedUrl = await resolveDatabaseUrl();
+        const { connectionString: resolvedUrl, isHyperdrive } = await resolveDatabaseConfig();
         safeConnInfo = getSafeConnectionInfo(resolvedUrl);
 
         logger.info("DB", "Running database connection and schema health check", {
             host: safeConnInfo.host,
             port: safeConnInfo.port,
             database: safeConnInfo.database,
+            isHyperdrive,
             runtime: isWorkersRuntime() ? "workers" : "node",
         });
 

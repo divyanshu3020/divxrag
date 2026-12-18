@@ -448,6 +448,12 @@ export function RagWorkspace() {
                                 <span>{dbHealth.latencyMs}ms</span>
                             </div>
                         )}
+
+                        {dbHealth && !dbHealth.connected && dbHealth.error && (
+                            <p className="mt-2 break-words text-[11px] leading-snug text-rose-300/90">
+                                {dbHealth.error}
+                            </p>
+                        )}
                     </div>
 
                     {/* PDF Dropzone */}

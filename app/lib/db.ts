@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Client, Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 import pgvector from "pgvector/pg";
 import { logger } from "@/app/lib/logger";
 
@@ -34,6 +34,13 @@ export interface DbStatusResult {
     };
     checkedAt: string;
     error?: string;
+}
+
+function isWorkersRuntime(): boolean {
+    if (typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers") {
+        return true;
+    }
+    return typeof (globalThis as Record<string, unknown>).WebSocketPair !== "undefined";
 }
 
 function getSafeConnectionInfo(connStr: string | undefined): {
@@ -84,6 +91,33 @@ const dbState: DbRuntimeState =
     };
 
 globalForDb.__pgPoolState = dbState;
+
+async function resolveDatabaseUrl(): Promise<string> {
+    if (process.env.DATABASE_URL) {
+        return process.env.DATABASE_URL;
+    }
+
+    if (isWorkersRuntime()) {
+        try {
+            const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+            const ctx = await getCloudflareContext({ async: true });
+            const envObj = ctx.env as unknown as Record<string, unknown>;
+            const cfDbUrl = envObj.DATABASE_URL;
+            if (typeof cfDbUrl === "string" && cfDbUrl.length > 0) {
+                return cfDbUrl;
+            }
+            const hyperdrive = envObj.HYPERDRIVE as { connectionString?: string } | undefined;
+            if (hyperdrive?.connectionString) {
+                return hyperdrive.connectionString;
+            }
+        } catch {
+            // Fall through to missing DATABASE_URL error
+        }
+    }
+
+    logger.error("DB", "DATABASE_URL environment variable is missing");
+    throw new Error("DATABASE_URL is required");
+}
 
 function createPool(): Pool {
     const connectionString = process.env.DATABASE_URL;
@@ -169,112 +203,204 @@ function getPool(): Pool {
     return globalForDb.__pgPool;
 }
 
-export const db: Pool = new Proxy({} as Pool, {
-    get(_target, prop) {
-        const pool = getPool();
-        const value = Reflect.get(pool, prop, pool);
-        return typeof value === "function" ? value.bind(pool) : value;
+async function createWorkerClient(): Promise<Client> {
+    const connectionString = await resolveDatabaseUrl();
+    const safeConnInfo = getSafeConnectionInfo(connectionString);
+
+    logger.debug("DB", "Opening per-request PostgreSQL client for Workers", {
+        host: safeConnInfo.host,
+        port: safeConnInfo.port,
+        database: safeConnInfo.database,
+    });
+
+    const client = new Client({
+        connectionString,
+        ssl: { rejectUnauthorized: false },
+    });
+
+    await client.connect();
+    dbState.connectCount += 1;
+    dbState.lastConnectedAt = new Date().toISOString();
+
+    try {
+        await pgvector.registerTypes(client);
+        dbState.pgvectorRegistered = true;
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        dbState.pgvectorRegistered = false;
+        logger.warn("DB", "Failed to register pgvector types on Worker client", {
+            error: message,
+        });
+    }
+
+    return client;
+}
+
+export interface DbClientHandle {
+    query<R extends QueryResultRow = QueryResultRow>(
+        text: string,
+        values?: unknown[]
+    ): Promise<QueryResult<R>>;
+    release(): void;
+}
+
+export interface DbHandle {
+    query<R extends QueryResultRow = QueryResultRow>(
+        text: string,
+        values?: unknown[]
+    ): Promise<QueryResult<R>>;
+    connect(): Promise<DbClientHandle>;
+}
+
+export const db: DbHandle = {
+    async query<R extends QueryResultRow = QueryResultRow>(
+        text: string,
+        values?: unknown[]
+    ): Promise<QueryResult<R>> {
+        if (isWorkersRuntime()) {
+            const client = await createWorkerClient();
+            try {
+                return await client.query<R>(text, values);
+            } finally {
+                await client.end().catch(() => {});
+            }
+        }
+        return getPool().query<R>(text, values);
     },
-});
+
+    async connect(): Promise<DbClientHandle> {
+        if (isWorkersRuntime()) {
+            const client = await createWorkerClient();
+            return {
+                query: <R extends QueryResultRow = QueryResultRow>(
+                    text: string,
+                    values?: unknown[]
+                ) => client.query<R>(text, values),
+                release: () => {
+                    void client.end().catch(() => {});
+                },
+            };
+        }
+
+        const poolClient: PoolClient = await getPool().connect();
+        return {
+            query: <R extends QueryResultRow = QueryResultRow>(
+                text: string,
+                values?: unknown[]
+            ) => poolClient.query<R>(text, values),
+            release: () => {
+                poolClient.release();
+            },
+        };
+    },
+};
 
 export const toVectorSql = pgvector.toSql;
 
 export async function checkDbStatus(): Promise<DbStatusResult> {
     const start = Date.now();
     const checkedAt = new Date().toISOString();
-    const safeConnInfo = getSafeConnectionInfo(process.env.DATABASE_URL);
-
-    logger.info("DB", "Running database connection and schema health check", {
-        host: safeConnInfo.host,
-        database: safeConnInfo.database,
-    });
+    let safeConnInfo = getSafeConnectionInfo(process.env.DATABASE_URL);
 
     try {
-        const pool = getPool();
-        const pingRes = await pool.query<{
-            database_name: string;
-            server_time: string;
-        }>("SELECT current_database() AS database_name, NOW()::text AS server_time");
+        const resolvedUrl = await resolveDatabaseUrl();
+        safeConnInfo = getSafeConnectionInfo(resolvedUrl);
 
-        const database = pingRes.rows[0]?.database_name ?? safeConnInfo.database;
-
-        const extRes = await pool.query<{ extversion: string }>(
-            "SELECT extversion FROM pg_extension WHERE extname = 'vector' LIMIT 1"
-        );
-        const pgvectorVersion = extRes.rows[0]?.extversion ?? null;
-        const pgvectorInstalled = pgvectorVersion !== null;
-
-        const tablesRes = await pool.query<{
-            docs_table: string | null;
-            chunks_table: string | null;
-        }>(
-            "SELECT to_regclass('public.documents')::text AS docs_table, to_regclass('public.document_chunks')::text AS chunks_table"
-        );
-
-        const tablesReady = Boolean(
-            tablesRes.rows[0]?.docs_table && tablesRes.rows[0]?.chunks_table
-        );
-
-        let documentsCount = 0;
-        let chunksCount = 0;
-
-        if (tablesReady) {
-            const countsRes = await pool.query<{
-                documents_count: number;
-                chunks_count: number;
-            }>(`
-                SELECT
-                    (SELECT COUNT(*)::int FROM documents) AS documents_count,
-                    (SELECT COUNT(*)::int FROM document_chunks) AS chunks_count
-            `);
-            documentsCount = countsRes.rows[0]?.documents_count ?? 0;
-            chunksCount = countsRes.rows[0]?.chunks_count ?? 0;
-        } else {
-            logger.warn("DB", "Expected RAG tables are missing in database", {
-                hasDocumentsTable: Boolean(tablesRes.rows[0]?.docs_table),
-                hasDocumentChunksTable: Boolean(tablesRes.rows[0]?.chunks_table),
-            });
-        }
-
-        const latencyMs = Date.now() - start;
-
-        const status: DbStatusResult = {
-            connected: true,
-            database,
+        logger.info("DB", "Running database connection and schema health check", {
             host: safeConnInfo.host,
-            latencyMs,
-            pgvectorInstalled,
-            pgvectorVersion,
-            tablesReady,
-            documentsCount,
-            chunksCount,
-            pool: {
-                totalCount: pool.totalCount,
-                idleCount: pool.idleCount,
-                waitingCount: pool.waitingCount,
-                connectCount: dbState.connectCount,
-                pgvectorRegistered: dbState.pgvectorRegistered,
-                poolInitializedAt: dbState.poolInitializedAt,
-                lastConnectedAt: dbState.lastConnectedAt,
-                lastError: dbState.lastError,
-                lastErrorAt: dbState.lastErrorAt,
-            },
-            checkedAt,
-        };
-
-        logger.info("DB", "Database health check passed", {
-            database,
-            latencyMs,
-            pgvectorInstalled,
-            pgvectorVersion,
-            tablesReady,
-            documentsCount,
-            chunksCount,
-            poolTotal: pool.totalCount,
-            poolIdle: pool.idleCount,
+            port: safeConnInfo.port,
+            database: safeConnInfo.database,
+            runtime: isWorkersRuntime() ? "workers" : "node",
         });
 
-        return status;
+        const client = await db.connect();
+        try {
+            const pingRes = await client.query<{
+                database_name: string;
+                server_time: string;
+            }>("SELECT current_database() AS database_name, NOW()::text AS server_time");
+
+            const database = pingRes.rows[0]?.database_name ?? safeConnInfo.database;
+
+            const extRes = await client.query<{ extversion: string }>(
+                "SELECT extversion FROM pg_extension WHERE extname = 'vector' LIMIT 1"
+            );
+            const pgvectorVersion = extRes.rows[0]?.extversion ?? null;
+            const pgvectorInstalled = pgvectorVersion !== null;
+
+            const tablesRes = await client.query<{
+                docs_table: string | null;
+                chunks_table: string | null;
+            }>(
+                "SELECT to_regclass('public.documents')::text AS docs_table, to_regclass('public.document_chunks')::text AS chunks_table"
+            );
+
+            const tablesReady = Boolean(
+                tablesRes.rows[0]?.docs_table && tablesRes.rows[0]?.chunks_table
+            );
+
+            let documentsCount = 0;
+            let chunksCount = 0;
+
+            if (tablesReady) {
+                const countsRes = await client.query<{
+                    documents_count: number;
+                    chunks_count: number;
+                }>(`
+                    SELECT
+                        (SELECT COUNT(*)::int FROM documents) AS documents_count,
+                        (SELECT COUNT(*)::int FROM document_chunks) AS chunks_count
+                `);
+                documentsCount = countsRes.rows[0]?.documents_count ?? 0;
+                chunksCount = countsRes.rows[0]?.chunks_count ?? 0;
+            } else {
+                logger.warn("DB", "Expected RAG tables are missing in database", {
+                    hasDocumentsTable: Boolean(tablesRes.rows[0]?.docs_table),
+                    hasDocumentChunksTable: Boolean(tablesRes.rows[0]?.chunks_table),
+                });
+            }
+
+            const latencyMs = Date.now() - start;
+            const existingPool = globalForDb.__pgPool;
+
+            const status: DbStatusResult = {
+                connected: true,
+                database,
+                host: safeConnInfo.host,
+                latencyMs,
+                pgvectorInstalled,
+                pgvectorVersion,
+                tablesReady,
+                documentsCount,
+                chunksCount,
+                pool: {
+                    totalCount: existingPool?.totalCount ?? 0,
+                    idleCount: existingPool?.idleCount ?? 0,
+                    waitingCount: existingPool?.waitingCount ?? 0,
+                    connectCount: dbState.connectCount,
+                    pgvectorRegistered: dbState.pgvectorRegistered,
+                    poolInitializedAt: dbState.poolInitializedAt,
+                    lastConnectedAt: dbState.lastConnectedAt,
+                    lastError: dbState.lastError,
+                    lastErrorAt: dbState.lastErrorAt,
+                },
+                checkedAt,
+            };
+
+            logger.info("DB", "Database health check passed", {
+                database,
+                latencyMs,
+                pgvectorInstalled,
+                pgvectorVersion,
+                tablesReady,
+                documentsCount,
+                chunksCount,
+            });
+
+            return status;
+        } finally {
+            client.release();
+        }
     } catch (error) {
         const latencyMs = Date.now() - start;
         const message = error instanceof Error ? error.message : String(error);
@@ -284,6 +410,7 @@ export async function checkDbStatus(): Promise<DbStatusResult> {
 
         logger.error("DB", "Database health check failed", {
             host: safeConnInfo.host,
+            port: safeConnInfo.port,
             database: safeConnInfo.database,
             latencyMs,
             error: message,

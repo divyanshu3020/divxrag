@@ -1,31 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { PDFParse } from "pdf-parse";
+import { extractText, getDocumentProxy } from "unpdf";
 import { logger } from "@/app/lib/logger";
-
-let workerConfigured = false;
-
-function ensurePdfWorkerConfigured(): void {
-    if (workerConfigured) return;
-
-    const candidatePaths = [
-        path.join(process.cwd(), "node_modules", "pdfjs-dist", "legacy", "build", "pdf.worker.mjs"),
-        path.join(process.cwd(), "node_modules", "pdf-parse", "dist", "pdf-parse", "esm", "pdf.worker.mjs"),
-    ];
-
-    for (const candidate of candidatePaths) {
-        if (fs.existsSync(/*turbopackIgnore: true*/ candidate)) {
-            const workerUrl = pathToFileURL(candidate).href;
-            PDFParse.setWorker(workerUrl);
-            workerConfigured = true;
-            logger.debug("PDF", "Configured pdf.js workerSrc", { workerUrl });
-            return;
-        }
-    }
-
-    logger.warn("PDF", "Could not locate local pdf.worker.mjs; falling back to default worker resolution");
-}
 
 export interface PdfPageText {
     pageNumber: number;
@@ -46,31 +20,21 @@ export async function extractPdfPages(
         byteLength: data.byteLength,
     });
 
-    ensurePdfWorkerConfigured();
-    const parser = new PDFParse({ data });
+    const bytes = data instanceof Uint8Array ? new Uint8Array(data) : new Uint8Array(data);
+    const pdf = await getDocumentProxy(bytes);
 
     try {
-        const result = await parser.getText();
-        const rawPages = Array.isArray(result.pages) ? result.pages : [];
+        const { totalPages, text: pageTexts } = await extractText(pdf, {
+            mergePages: false,
+        });
 
-        const mappedPages: PdfPageText[] = rawPages.map((page, index) => ({
-            pageNumber: typeof page?.num === "number" ? page.num : index + 1,
-            text: typeof page?.text === "string" ? page.text.trim() : "",
+        const mappedPages: PdfPageText[] = pageTexts.map((pageText, index) => ({
+            pageNumber: index + 1,
+            text: typeof pageText === "string" ? pageText.trim() : "",
         }));
 
-        const candidatePages: PdfPageText[] =
-            mappedPages.length > 0
-                ? mappedPages
-                : result.text
-                    ? [{ pageNumber: 1, text: result.text.trim() }]
-                    : [];
-
-        const nonEmptyPages = candidatePages.filter((p) => p.text.length > 0);
-        const totalPages =
-            typeof result.total === "number"
-                ? result.total
-                : candidatePages.length;
-        const fullText = result.text ?? nonEmptyPages.map((p) => p.text).join("\n\n");
+        const nonEmptyPages = mappedPages.filter((p) => p.text.length > 0);
+        const fullText = nonEmptyPages.map((p) => p.text).join("\n\n");
 
         logger.info("PDF", "Completed PDF text extraction", {
             totalPages,
@@ -91,7 +55,7 @@ export async function extractPdfPages(
         });
         throw error;
     } finally {
-        await parser.destroy();
+        await pdf.loadingTask.destroy();
         logger.debug("PDF", "PDF parser resources released");
     }
 }

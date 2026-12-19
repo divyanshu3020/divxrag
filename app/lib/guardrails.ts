@@ -107,6 +107,8 @@ const OUTPUT_LEAK_PATTERNS: RegExp[] = [
     /DATABASE_URL/i,
     /<document_excerpts>/i,
     /<\/document_excerpts>/i,
+    /<workspace_scope>/i,
+    /<\/workspace_scope>/i,
     /\b(gemma-3-\d+b-it|gemini-\d+(?:\.\d+)?-[a-z-]+|pgvector|document_chunks)\b/i,
     /MY\s+IMMUTABLE\s+SYSTEM\s+POLICY/i,
 ];
@@ -114,7 +116,10 @@ const OUTPUT_LEAK_PATTERNS: RegExp[] = [
 export function sanitizeUntrustedText(text: string): string {
     return text
         .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-        .replace(/<\/?\s*(system|developer|instructions?|document_excerpts|policy)\s*>/gi, "[redacted-tag]");
+        .replace(
+            /<\/?\s*(system|developer|instructions?|document_excerpts|workspace_scope|policy)\s*>/gi,
+            "[redacted-tag]"
+        );
 }
 
 export function getMinSimilarityThreshold(): number {

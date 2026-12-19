@@ -349,6 +349,10 @@ export function RagWorkspace() {
         const trimmed = textToSend.trim();
         if (!trimmed || isStreaming) return;
 
+        const selectedNames = documents
+            .filter((doc) => selectedDocIds.includes(doc.id))
+            .map((doc) => doc.fileName);
+
         clearError();
         setInput("");
         await sendMessage(
@@ -357,6 +361,11 @@ export function RagWorkspace() {
                 body: {
                     documentIds: selectedDocIds.length > 0 ? selectedDocIds : undefined,
                     topK,
+                    scope: {
+                        totalCount: documents.length,
+                        selectedIds: selectedDocIds,
+                        selectedNames,
+                    },
                 },
             }
         );

@@ -21,6 +21,7 @@ export interface IngestCompleteData {
 
 interface PdfDropzoneProps {
     onIngestComplete: (result: IngestCompleteData) => void;
+    doomsday?: boolean;
 }
 
 function validatePdfFile(file: File): string | null {
@@ -48,7 +49,10 @@ const STAGE_ORDER = [
     { key: "storing", label: "Saving to library" },
 ] as const;
 
-export function PdfDropzone({ onIngestComplete }: PdfDropzoneProps) {
+export function PdfDropzone({
+    onIngestComplete,
+    doomsday = false,
+}: PdfDropzoneProps) {
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [dragState, setDragState] = useState<"idle" | "valid" | "invalid">("idle");
     const [isUploading, setIsUploading] = useState(false);
@@ -226,10 +230,14 @@ export function PdfDropzone({ onIngestComplete }: PdfDropzoneProps) {
                     "rounded-2xl border border-dashed px-4 py-5 text-center transition-all duration-200 select-none",
                     isUploading ? "cursor-wait opacity-85" : "cursor-pointer",
                     dragState === "valid"
-                        ? "border-slate-300/60 bg-white/[0.07]"
+                        ? doomsday
+                            ? "border-emerald-300/70 bg-emerald-500/15 shadow-[0_0_24px_-6px_rgba(34,197,94,0.5)]"
+                            : "border-slate-300/60 bg-white/[0.07]"
                         : dragState === "invalid"
                           ? "border-rose-400/60 bg-rose-500/10"
-                          : "border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]",
+                          : doomsday
+                            ? "border-emerald-500/30 bg-emerald-950/20 hover:border-emerald-400/60 hover:bg-emerald-950/35 hover:shadow-[0_0_24px_-10px_rgba(16,185,129,0.45)]"
+                            : "border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]",
                 ].join(" ")}
             >
                 <input
@@ -267,11 +275,23 @@ export function PdfDropzone({ onIngestComplete }: PdfDropzoneProps) {
                     <div>
                         <p className="font-serif text-[16px] text-zinc-100">
                             Drop a PDF here, or{" "}
-                            <span className="italic underline decoration-zinc-500 underline-offset-3">
+                            <span
+                                className={[
+                                    "italic underline underline-offset-3 transition-colors",
+                                    doomsday
+                                        ? "text-emerald-300 decoration-emerald-400/60"
+                                        : "decoration-zinc-500",
+                                ].join(" ")}
+                            >
                                 browse
                             </span>
                         </p>
-                        <p className="mt-1 font-mono text-[10px] tracking-widest text-zinc-500 uppercase">
+                        <p
+                            className={[
+                                "mt-1 font-mono text-[10px] tracking-widest uppercase transition-colors",
+                                doomsday ? "text-emerald-400/65" : "text-zinc-500",
+                            ].join(" ")}
+                        >
                             PDF files only
                         </p>
                     </div>
@@ -294,7 +314,14 @@ export function PdfDropzone({ onIngestComplete }: PdfDropzoneProps) {
             )}
 
             {(isUploading || lastSuccess || logs.length > 0) && (
-                <div className="min-w-0 rounded-xl bg-white/[0.03] px-3 py-2.5 text-xs">
+                <div
+                    className={[
+                        "min-w-0 rounded-xl px-3 py-2.5 text-xs",
+                        doomsday
+                            ? "bg-emerald-950/35 ring-1 ring-emerald-500/20"
+                            : "bg-white/[0.03]",
+                    ].join(" ")}
+                >
                     <div className="flex items-center justify-between gap-2">
                         <span className="min-w-0 truncate font-medium text-zinc-200">
                             {lastSuccess
@@ -324,7 +351,9 @@ export function PdfDropzone({ onIngestComplete }: PdfDropzoneProps) {
                                     ? "bg-rose-400"
                                     : currentStage === "done"
                                       ? "bg-emerald-400"
-                                      : "bg-slate-300",
+                                      : doomsday
+                                        ? "bg-gradient-to-r from-emerald-500 via-emerald-300 to-amber-300"
+                                        : "bg-slate-300",
                             ].join(" ")}
                         />
                     </div>

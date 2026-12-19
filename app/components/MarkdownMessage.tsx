@@ -2,7 +2,15 @@
 
 import React, { useState } from "react";
 
-function CodeBlock({ language, code }: { language: string; code: string }) {
+function CodeBlock({
+    language,
+    code,
+    doomsday = false,
+}: {
+    language: string;
+    code: string;
+    doomsday?: boolean;
+}) {
     const [copied, setCopied] = useState(false);
 
     const handleCopy = async () => {
@@ -16,8 +24,20 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
     };
 
     return (
-        <div className="my-4 overflow-hidden rounded-xl bg-black/35">
-            <div className="flex items-center justify-between bg-white/[0.03] px-4 py-2 text-[11px] text-zinc-400">
+        <div
+            className={[
+                "my-4 overflow-hidden rounded-xl",
+                doomsday ? "bg-[#030a06]/85 ring-1 ring-emerald-500/20" : "bg-black/35",
+            ].join(" ")}
+        >
+            <div
+                className={[
+                    "flex items-center justify-between px-4 py-2 text-[11px]",
+                    doomsday
+                        ? "bg-emerald-950/45 text-emerald-300/80"
+                        : "bg-white/[0.03] text-zinc-400",
+                ].join(" ")}
+            >
                 <span className="font-mono lowercase tracking-wide">{language || "snippet"}</span>
                 <button
                     type="button"
@@ -37,7 +57,11 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
 const INLINE_TOKEN_RE =
     /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+?`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\[[^\]\n]+?,\s*p\.\s*\d+\]|\[Source\s+\d+\]|\*[^*\n]+?\*)/g;
 
-function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+function renderInline(
+    text: string,
+    keyPrefix: string,
+    doomsday = false
+): React.ReactNode[] {
     const nodes: React.ReactNode[] = [];
     let lastIndex = 0;
 
@@ -56,14 +80,19 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
         ) {
             nodes.push(
                 <strong key={key} className="font-semibold text-white">
-                    {renderInline(token.slice(2, -2), `${key}-b`)}
+                    {renderInline(token.slice(2, -2), `${key}-b`, doomsday)}
                 </strong>
             );
         } else if (token.startsWith("`") && token.endsWith("`")) {
             nodes.push(
                 <code
                     key={key}
-                    className="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[12px] text-slate-200"
+                    className={[
+                        "rounded px-1.5 py-0.5 font-mono text-[12px]",
+                        doomsday
+                            ? "bg-emerald-500/15 text-emerald-200"
+                            : "bg-white/[0.07] text-slate-200",
+                    ].join(" ")}
                 >
                     {token.slice(1, -1)}
                 </code>
@@ -78,7 +107,12 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-slate-200 underline decoration-slate-400/50 underline-offset-3 transition-colors hover:text-white"
+                    className={[
+                        "underline underline-offset-3 transition-colors hover:text-white",
+                        doomsday
+                            ? "text-emerald-300 decoration-emerald-400/50"
+                            : "text-slate-200 decoration-slate-400/50",
+                    ].join(" ")}
                 >
                     {label}
                 </a>
@@ -88,7 +122,12 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
             nodes.push(
                 <span
                     key={key}
-                    className="mx-1 inline-block rounded-md bg-white/[0.06] px-1.5 py-0.5 align-baseline font-mono text-[11px] text-slate-300"
+                    className={[
+                        "mx-1 inline-block rounded-md px-1.5 py-0.5 align-baseline font-mono text-[11px]",
+                        doomsday
+                            ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25"
+                            : "bg-white/[0.06] text-slate-300",
+                    ].join(" ")}
                 >
                     {inner}
                 </span>
@@ -96,7 +135,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
         } else if (token.startsWith("*") && token.endsWith("*")) {
             nodes.push(
                 <em key={key} className="font-serif text-[15.5px] italic text-zinc-200">
-                    {renderInline(token.slice(1, -1), `${key}-i`)}
+                    {renderInline(token.slice(1, -1), `${key}-i`, doomsday)}
                 </em>
             );
         } else {
@@ -122,7 +161,13 @@ function splitTableRow(line: string): string[] {
     return trimmed.split("|").map((cell) => cell.trim());
 }
 
-export function MarkdownMessage({ content }: { content: string }) {
+export function MarkdownMessage({
+    content,
+    doomsday = false,
+}: {
+    content: string;
+    doomsday?: boolean;
+}) {
     const lines = content.replace(/\r\n/g, "\n").split("\n");
     const blocks: React.ReactNode[] = [];
     let i = 0;
@@ -150,6 +195,7 @@ export function MarkdownMessage({ content }: { content: string }) {
                     key={`code-${i}`}
                     language={lang}
                     code={codeLines.join("\n")}
+                    doomsday={doomsday}
                 />
             );
             continue;
@@ -173,7 +219,7 @@ export function MarkdownMessage({ content }: { content: string }) {
                       : "mt-3.5 mb-1 text-sm font-semibold tracking-wide text-zinc-100";
             blocks.push(
                 <div key={`h-${i}`} className={cls}>
-                    {renderInline(text, `h-${i}`)}
+                    {renderInline(text, `h-${i}`, doomsday)}
                 </div>
             );
             i++;
@@ -189,9 +235,14 @@ export function MarkdownMessage({ content }: { content: string }) {
             blocks.push(
                 <blockquote
                     key={`bq-${i}`}
-                    className="my-3 border-l-2 border-slate-400/40 pl-4 font-serif text-base italic text-zinc-300"
+                    className={[
+                        "my-3 border-l-2 pl-4 font-serif text-base italic",
+                        doomsday
+                            ? "border-emerald-400/50 text-emerald-100/90"
+                            : "border-slate-400/40 text-zinc-300",
+                    ].join(" ")}
                 >
-                    {renderInline(quoteLines.join(" "), `bq-${i}`)}
+                    {renderInline(quoteLines.join(" "), `bq-${i}`, doomsday)}
                 </blockquote>
             );
             continue;
@@ -219,7 +270,7 @@ export function MarkdownMessage({ content }: { content: string }) {
                                         key={idx}
                                         className="px-3.5 py-2.5 font-medium text-zinc-200"
                                     >
-                                        {renderInline(h, `th-${i}-${idx}`)}
+                                        {renderInline(h, `th-${i}-${idx}`, doomsday)}
                                     </th>
                                 ))}
                             </tr>
@@ -231,7 +282,8 @@ export function MarkdownMessage({ content }: { content: string }) {
                                         <td key={cIdx} className="px-3.5 py-2.5 text-zinc-300">
                                             {renderInline(
                                                 row[cIdx] ?? "",
-                                                `td-${i}-${rIdx}-${cIdx}`
+                                                `td-${i}-${rIdx}-${cIdx}`,
+                                                doomsday
                                             )}
                                         </td>
                                     ))}
@@ -264,9 +316,14 @@ export function MarkdownMessage({ content }: { content: string }) {
                             style={{ marginLeft: `${item.indent * 16}px` }}
                             className="flex items-start gap-3 text-zinc-200"
                         >
-                            <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
+                            <span
+                                className={[
+                                    "mt-2.5 h-1 w-1 shrink-0 rounded-full",
+                                    doomsday ? "bg-emerald-400" : "bg-slate-400",
+                                ].join(" ")}
+                            />
                             <span className="min-w-0 flex-1 leading-[1.7]">
-                                {renderInline(item.text, `ul-${i}-${idx}`)}
+                                {renderInline(item.text, `ul-${i}-${idx}`, doomsday)}
                             </span>
                         </li>
                     ))}
@@ -288,11 +345,16 @@ export function MarkdownMessage({ content }: { content: string }) {
                 <ol key={`ol-${i}`} className="my-3 space-y-2">
                     {items.map((item, idx) => (
                         <li key={idx} className="flex items-start gap-3 text-zinc-200">
-                            <span className="mt-0.5 min-w-5 font-mono text-xs text-slate-400">
+                            <span
+                                className={[
+                                    "mt-0.5 min-w-5 font-mono text-xs",
+                                    doomsday ? "text-emerald-400" : "text-slate-400",
+                                ].join(" ")}
+                            >
                                 {item.num}.
                             </span>
                             <span className="min-w-0 flex-1 leading-[1.7]">
-                                {renderInline(item.text, `ol-${i}-${idx}`)}
+                                {renderInline(item.text, `ol-${i}-${idx}`, doomsday)}
                             </span>
                         </li>
                     ))}
@@ -321,7 +383,7 @@ export function MarkdownMessage({ content }: { content: string }) {
                 key={`p-${i}`}
                 className="my-2.5 leading-[1.75] text-zinc-200/95 first:mt-0 last:mb-0"
             >
-                {renderInline(paraLines.join(" "), `p-${i}`)}
+                {renderInline(paraLines.join(" "), `p-${i}`, doomsday)}
             </p>
         );
     }

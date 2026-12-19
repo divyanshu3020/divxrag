@@ -428,7 +428,7 @@ export function RagWorkspace() {
     const [topK, setTopK] = useState<number>(5);
     const [input, setInput] = useState("");
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-    const theme = useSyncExternalStore(
+    const theme = useSyncExternalStore<WorkspaceTheme>(
         subscribeWorkspaceTheme,
         getWorkspaceThemeSnapshot,
         () => "default"

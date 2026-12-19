@@ -40,6 +40,15 @@ html[data-theme="doomsday"] body {
     linear-gradient(160deg, #010302 0%, #030c07 46%, #06160d 78%, #010302 100%);
 }
 
+html[data-theme="fantastic"],
+html[data-theme="fantastic"] body {
+  background-color: #030814;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 66% 18%, rgba(56, 189, 248, 0.2), transparent 64%),
+    radial-gradient(ellipse 72% 56% at 18% 84%, rgba(251, 191, 36, 0.11), transparent 66%),
+    linear-gradient(160deg, #020611 0%, #051126 48%, #081b38 78%, #020611 100%);
+}
+
 /* Sleek dark custom scrollbars */
 * {
   scrollbar-width: thin;
@@ -48,6 +57,10 @@ html[data-theme="doomsday"] body {
 
 html[data-theme="doomsday"] * {
   scrollbar-color: rgba(34, 197, 94, 0.28) transparent;
+}
+
+html[data-theme="fantastic"] * {
+  scrollbar-color: rgba(56, 189, 248, 0.3) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -75,6 +88,14 @@ html[data-theme="doomsday"] *::-webkit-scrollbar-thumb {
 
 html[data-theme="doomsday"] *::-webkit-scrollbar-thumb:hover {
   background: rgba(52, 211, 153, 0.55);
+}
+
+html[data-theme="fantastic"] *::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+html[data-theme="fantastic"] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(125, 211, 252, 0.58);
 }
 
 *::-webkit-scrollbar-corner {
@@ -397,6 +418,113 @@ html[data-theme="doomsday"] *::-webkit-scrollbar-thumb:hover {
   animation: doomStudioPulse 1100ms ease-out both;
 }
 
+/* Fantastic 4 Cosmic Animations */
+@keyframes f4OrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes f4OrbitReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes f4CosmicFlash {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  38% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes f4EmblemBloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-18deg);
+    filter: blur(10px) brightness(2.2);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.08) rotate(2deg);
+    filter: blur(0px) brightness(1.4);
+  }
+  65% {
+    opacity: 0.85;
+    transform: scale(1) rotate(0deg);
+    filter: blur(0px) brightness(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+    filter: blur(8px);
+  }
+}
+
+@keyframes f4SunburstSpin {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(0deg);
+  }
+  25% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65) rotate(28deg);
+  }
+}
+
+@keyframes f4StudioPulse {
+  0% {
+    text-shadow: 0 0 0px rgba(56, 189, 248, 0);
+  }
+  32% {
+    text-shadow: 0 0 24px rgba(125, 211, 252, 0.95), 0 0 42px rgba(251, 191, 36, 0.55);
+  }
+  100% {
+    text-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+  }
+}
+
+.f4-orbit-cw {
+  animation: f4OrbitSpin 46s linear infinite;
+}
+
+.f4-orbit-ccw {
+  animation: f4OrbitReverse 62s linear infinite;
+}
+
+.f4-cosmic-flash {
+  animation: f4CosmicFlash 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.f4-emblem-bloom {
+  animation: f4EmblemBloom 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.f4-sunburst-expand {
+  animation: f4SunburstSpin 1180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.f4-studio-surge {
+  animation: f4StudioPulse 1100ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .doom-aurora-a,
   .doom-aurora-b,
@@ -407,7 +535,10 @@ html[data-theme="doomsday"] *::-webkit-scrollbar-thumb:hover {
   .doom-collab-word,
   .doom-collab-x,
   .doom-collab-line,
-  .doom-studio-surge {
+  .doom-studio-surge,
+  .f4-orbit-cw,
+  .f4-orbit-ccw,
+  .f4-studio-surge {
     animation: none;
   }
 }

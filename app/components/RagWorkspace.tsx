@@ -11,9 +11,178 @@ import {
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { DoomsdayBackdrop } from "@/app/components/DoomsdayBackdrop";
+import {
+    FantasticBackdrop,
+    FourEmblemIcon,
+} from "@/app/components/FantasticBackdrop";
 import { MarkdownMessage } from "@/app/components/MarkdownMessage";
 import { PdfDropzone } from "@/app/components/PdfDropzone";
-import type { RagSourceCitation, RagUIMessage } from "@/app/lib/rag-types";
+import type {
+    RagSourceCitation,
+    RagUIMessage,
+    WorkspaceTheme,
+} from "@/app/lib/rag-types";
+
+const WORKSPACE_THEME_STYLES: Record<
+    WorkspaceTheme,
+    {
+        sidebar: string;
+        closeBtn: string;
+        statusCard: string;
+        statusDotGlow: string;
+        statusText: string;
+        refreshBtn: string;
+        statusDivider: string;
+        sectionLabel: string;
+        allBtn: string;
+        docSelected: string;
+        docIdle: string;
+        docMeta: string;
+        header: string;
+        mobileLibBtn: string;
+        scopeMuted: string;
+        scopeValue: string;
+        depthTrigger: string;
+        depthLabelMuted: string;
+        depthNumber: string;
+        depthMenu: string;
+        depthOptionActive: string;
+        depthOptionIdle: string;
+        newChatBtn: string;
+        heroLead: string;
+        heroAccent: string;
+        starterChip: string;
+        emptyHint: string;
+        mobileUploadBtn: string;
+        userBubble: string;
+        sourcesToggle: string;
+        sourcesTime: string;
+        sourceCard: string;
+        sourceTitle: string;
+        sourceMatch: string;
+        thinking: string;
+        composer: string;
+        sendBtn: string;
+    }
+> = {
+    default: {
+        sidebar: "border-white/[0.06] bg-[#090c14]/95 lg:bg-black/25",
+        closeBtn: "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] hover:text-white",
+        statusCard: "bg-white/[0.03]",
+        statusDotGlow: "",
+        statusText: "text-zinc-300",
+        refreshBtn: "text-zinc-500 hover:text-zinc-200",
+        statusDivider: "border-white/[0.06] text-zinc-400",
+        sectionLabel: "text-zinc-500",
+        allBtn: "text-zinc-400 hover:text-white",
+        docSelected: "bg-white/[0.09] text-white",
+        docIdle: "text-zinc-300 hover:bg-white/[0.04]",
+        docMeta: "text-zinc-500",
+        header: "border-white/[0.06]",
+        mobileLibBtn: "bg-white/[0.06] text-zinc-200 hover:bg-white/[0.1]",
+        scopeMuted: "text-zinc-400",
+        scopeValue: "text-zinc-200",
+        depthTrigger: "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
+        depthLabelMuted: "text-zinc-500",
+        depthNumber: "text-zinc-400",
+        depthMenu: "bg-[#0e131e]/95 ring-1 ring-white/[0.08]",
+        depthOptionActive: "bg-white/[0.1] text-white",
+        depthOptionIdle: "text-zinc-300 hover:bg-white/[0.05] hover:text-white",
+        newChatBtn: "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
+        heroLead: "text-zinc-400",
+        heroAccent: "italic text-zinc-400",
+        starterChip: "bg-white/[0.04] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
+        emptyHint: "text-zinc-500",
+        mobileUploadBtn: "bg-white/[0.07] text-zinc-200 hover:bg-white/[0.12]",
+        userBubble: "bg-white/[0.08]",
+        sourcesToggle: "text-zinc-400 hover:text-zinc-200",
+        sourcesTime: "text-zinc-500",
+        sourceCard: "bg-white/[0.03]",
+        sourceTitle: "text-zinc-200",
+        sourceMatch: "text-zinc-400",
+        thinking: "text-zinc-400",
+        composer: "bg-white/[0.045] focus-within:bg-white/[0.065]",
+        sendBtn: "bg-zinc-100 text-zinc-950 hover:bg-white",
+    },
+    doomsday: {
+        sidebar: "border-emerald-500/20 bg-[#030906]/92 lg:bg-[#030a06]/65",
+        closeBtn: "bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25",
+        statusCard: "bg-emerald-950/35 ring-1 ring-emerald-500/20",
+        statusDotGlow: "shadow-[0_0_10px_rgba(74,222,128,0.95)]",
+        statusText: "text-emerald-100/90",
+        refreshBtn: "text-emerald-400/70 hover:text-emerald-200",
+        statusDivider: "border-emerald-500/20 text-emerald-300/75",
+        sectionLabel: "text-emerald-400/65",
+        allBtn: "text-emerald-300 hover:text-white",
+        docSelected: "bg-emerald-500/18 text-emerald-100 ring-1 ring-emerald-400/35",
+        docIdle: "text-zinc-300 hover:bg-emerald-500/10",
+        docMeta: "text-emerald-400/60",
+        header: "border-emerald-500/18 bg-[#020704]/45 backdrop-blur-md",
+        mobileLibBtn: "bg-emerald-500/15 text-emerald-100 ring-1 ring-emerald-500/25 hover:bg-emerald-500/25",
+        scopeMuted: "text-emerald-400/75",
+        scopeValue: "text-emerald-100",
+        depthTrigger: "bg-emerald-950/60 text-emerald-200 ring-1 ring-emerald-500/25 hover:bg-emerald-900/60 hover:text-white",
+        depthLabelMuted: "text-emerald-400/70",
+        depthNumber: "text-emerald-300",
+        depthMenu: "bg-[#040c08]/95 ring-1 ring-emerald-500/30",
+        depthOptionActive: "bg-emerald-500/20 text-emerald-100",
+        depthOptionIdle: "text-zinc-300 hover:bg-emerald-500/10 hover:text-emerald-100",
+        newChatBtn: "bg-emerald-950/60 text-emerald-200 ring-1 ring-emerald-500/25 hover:bg-emerald-900/60 hover:text-white",
+        heroLead: "text-zinc-300/85",
+        heroAccent: "doom-shimmer-bg bg-gradient-to-r from-emerald-400 via-emerald-200 to-amber-200 bg-clip-text italic text-transparent",
+        starterChip: "bg-[#05120b]/80 text-emerald-100/90 ring-1 ring-emerald-500/25 backdrop-blur-md hover:-translate-y-0.5 hover:bg-emerald-950/90 hover:text-white hover:ring-emerald-400/55 hover:shadow-[0_6px_22px_-6px_rgba(34,197,94,0.5)] active:translate-y-0",
+        emptyHint: "text-emerald-300/70",
+        mobileUploadBtn: "bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/40 hover:bg-emerald-500/30",
+        userBubble: "bg-gradient-to-br from-emerald-950/90 via-[#071a10]/90 to-black/90 ring-1 ring-emerald-400/25 shadow-[0_8px_28px_-12px_rgba(16,185,129,0.4)]",
+        sourcesToggle: "text-emerald-400/80 hover:text-emerald-200",
+        sourcesTime: "text-emerald-500/70",
+        sourceCard: "bg-[#05110b]/85 ring-1 ring-emerald-500/20",
+        sourceTitle: "text-emerald-100",
+        sourceMatch: "text-emerald-400",
+        thinking: "text-emerald-300/85",
+        composer: "bg-[#040c08]/85 ring-1 ring-emerald-500/25 focus-within:bg-[#05120b]/90 focus-within:ring-emerald-400/55 focus-within:shadow-[0_0_32px_-8px_rgba(16,185,129,0.5)]",
+        sendBtn: "doom-shimmer-bg bg-gradient-to-r from-emerald-400 via-emerald-300 to-amber-200 text-black shadow-[0_0_18px_-4px_rgba(52,211,153,0.65)] hover:brightness-110",
+    },
+    fantastic: {
+        sidebar: "border-sky-400/20 bg-[#030916]/92 lg:bg-[#040b19]/65",
+        closeBtn: "bg-sky-400/15 text-sky-100 hover:bg-sky-400/25",
+        statusCard: "bg-sky-950/35 ring-1 ring-sky-400/20",
+        statusDotGlow: "shadow-[0_0_10px_rgba(56,189,248,0.95)]",
+        statusText: "text-sky-100/90",
+        refreshBtn: "text-sky-300/70 hover:text-sky-100",
+        statusDivider: "border-sky-400/20 text-sky-200/75",
+        sectionLabel: "text-sky-300/65",
+        allBtn: "text-sky-300 hover:text-white",
+        docSelected: "bg-sky-500/18 text-sky-50 ring-1 ring-sky-400/40",
+        docIdle: "text-zinc-300 hover:bg-sky-500/10",
+        docMeta: "text-sky-300/65",
+        header: "border-sky-400/18 bg-[#020712]/45 backdrop-blur-md",
+        mobileLibBtn: "bg-sky-400/15 text-sky-100 ring-1 ring-sky-400/25 hover:bg-sky-400/25",
+        scopeMuted: "text-sky-300/75",
+        scopeValue: "text-sky-50",
+        depthTrigger: "bg-sky-950/60 text-sky-100 ring-1 ring-sky-400/25 hover:bg-sky-900/60 hover:text-white",
+        depthLabelMuted: "text-sky-300/70",
+        depthNumber: "text-amber-200",
+        depthMenu: "bg-[#040b1a]/95 ring-1 ring-sky-400/30",
+        depthOptionActive: "bg-sky-500/20 text-sky-50",
+        depthOptionIdle: "text-zinc-300 hover:bg-sky-500/10 hover:text-sky-100",
+        newChatBtn: "bg-sky-950/60 text-sky-100 ring-1 ring-sky-400/25 hover:bg-sky-900/60 hover:text-white",
+        heroLead: "text-zinc-200/85",
+        heroAccent: "doom-shimmer-bg bg-gradient-to-r from-sky-300 via-cyan-100 to-amber-200 bg-clip-text italic text-transparent",
+        starterChip: "bg-[#051024]/80 text-sky-100/90 ring-1 ring-sky-400/25 backdrop-blur-md hover:-translate-y-0.5 hover:bg-sky-950/90 hover:text-white hover:ring-sky-300/60 hover:shadow-[0_6px_22px_-6px_rgba(56,189,248,0.5)] active:translate-y-0",
+        emptyHint: "text-sky-200/75",
+        mobileUploadBtn: "bg-sky-500/20 text-sky-100 ring-1 ring-sky-300/40 hover:bg-sky-500/30",
+        userBubble: "bg-gradient-to-br from-sky-950/90 via-[#081a38]/90 to-[#030916]/95 ring-1 ring-sky-400/30 shadow-[0_8px_28px_-12px_rgba(56,189,248,0.45)]",
+        sourcesToggle: "text-sky-300/85 hover:text-sky-100",
+        sourcesTime: "text-sky-400/70",
+        sourceCard: "bg-[#040d1e]/85 ring-1 ring-sky-400/20",
+        sourceTitle: "text-sky-100",
+        sourceMatch: "text-amber-200",
+        thinking: "text-sky-200/85",
+        composer: "bg-[#040b19]/85 ring-1 ring-sky-400/25 focus-within:bg-[#061126]/90 focus-within:ring-sky-300/60 focus-within:shadow-[0_0_32px_-8px_rgba(56,189,248,0.5)]",
+        sendBtn: "doom-shimmer-bg bg-gradient-to-r from-sky-300 via-cyan-100 to-amber-200 text-slate-950 shadow-[0_0_18px_-4px_rgba(56,189,248,0.65)] hover:brightness-110",
+    },
+};
 
 interface DbHealthResponse {
     connected: boolean;
@@ -42,13 +211,14 @@ function getMessageText(message: RagUIMessage): string {
 function SourcesPanel({
     sources,
     retrievalDurationMs,
-    doomsday = false,
+    theme = "default",
 }: {
     sources: RagSourceCitation[];
     retrievalDurationMs?: number;
-    doomsday?: boolean;
+    theme?: WorkspaceTheme;
 }) {
     const [open, setOpen] = useState(false);
+    const styles = WORKSPACE_THEME_STYLES[theme];
 
     if (!sources || sources.length === 0) return null;
 
@@ -57,22 +227,12 @@ function SourcesPanel({
             <button
                 type="button"
                 onClick={() => setOpen((prev) => !prev)}
-                className={[
-                    "text-xs font-medium transition-colors",
-                    doomsday
-                        ? "text-emerald-400/80 hover:text-emerald-200"
-                        : "text-zinc-400 hover:text-zinc-200",
-                ].join(" ")}
+                className={["text-xs font-medium transition-colors", styles.sourcesToggle].join(" ")}
             >
                 {open ? "Hide" : "View"} {sources.length} referenced passage
                 {sources.length === 1 ? "" : "s"}
                 {typeof retrievalDurationMs === "number" ? (
-                    <span
-                        className={[
-                            "ml-2 font-mono text-[11px]",
-                            doomsday ? "text-emerald-500/70" : "text-zinc-500",
-                        ].join(" ")}
-                    >
+                    <span className={["ml-2 font-mono text-[11px]", styles.sourcesTime].join(" ")}>
                         {retrievalDurationMs}ms
                     </span>
                 ) : null}
@@ -85,28 +245,17 @@ function SourcesPanel({
                         return (
                             <div
                                 key={`${src.id}-${idx}`}
-                                className={[
-                                    "min-w-0 rounded-xl p-3.5 text-xs",
-                                    doomsday
-                                        ? "bg-[#05110b]/85 ring-1 ring-emerald-500/20"
-                                        : "bg-white/[0.03]",
-                                ].join(" ")}
+                                className={["min-w-0 rounded-xl p-3.5 text-xs", styles.sourceCard].join(" ")}
                             >
                                 <div className="mb-2 flex items-center justify-between gap-2">
                                     <span
-                                        className={[
-                                            "min-w-0 truncate font-medium",
-                                            doomsday ? "text-emerald-100" : "text-zinc-200",
-                                        ].join(" ")}
+                                        className={["min-w-0 truncate font-medium", styles.sourceTitle].join(" ")}
                                     >
                                         {src.fileName}
                                         {src.pageNumber !== null ? ` · p. ${src.pageNumber}` : ""}
                                     </span>
                                     <span
-                                        className={[
-                                            "shrink-0 font-mono text-[10.5px]",
-                                            doomsday ? "text-emerald-400" : "text-zinc-400",
-                                        ].join(" ")}
+                                        className={["shrink-0 font-mono text-[10.5px]", styles.sourceMatch].join(" ")}
                                     >
                                         {pct.toFixed(0)}% match
                                     </span>
@@ -132,14 +281,15 @@ const DEPTH_OPTIONS = [
 function DepthDropdown({
     value,
     onChange,
-    doomsday = false,
+    theme = "default",
 }: {
     value: number;
     onChange: (next: number) => void;
-    doomsday?: boolean;
+    theme?: WorkspaceTheme;
 }) {
     const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const styles = WORKSPACE_THEME_STYLES[theme];
 
     useEffect(() => {
         if (!open) return;
@@ -176,23 +326,14 @@ function DepthDropdown({
                 onClick={() => setOpen((prev) => !prev)}
                 className={[
                     "flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors sm:px-3",
-                    doomsday
-                        ? "bg-emerald-950/60 text-emerald-200 ring-1 ring-emerald-500/25 hover:bg-emerald-900/60 hover:text-white"
-                        : "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
+                    styles.depthTrigger,
                 ].join(" ")}
             >
-                <span className={doomsday ? "text-emerald-400/70" : "text-zinc-500"}>
-                    Depth
-                </span>
+                <span className={styles.depthLabelMuted}>Depth</span>
                 <span className="hidden font-medium text-zinc-100 sm:inline">
                     {current.label}
                 </span>
-                <span
-                    className={[
-                        "font-mono text-[11px]",
-                        doomsday ? "text-emerald-300" : "text-zinc-400",
-                    ].join(" ")}
-                >
+                <span className={["font-mono text-[11px]", styles.depthNumber].join(" ")}>
                     {current.value}
                 </span>
             </button>
@@ -203,9 +344,7 @@ function DepthDropdown({
                     aria-label="Search depth"
                     className={[
                         "absolute right-0 z-30 mt-2 w-48 origin-top-right rounded-2xl p-1.5 shadow-2xl shadow-black/75 backdrop-blur-xl",
-                        doomsday
-                            ? "bg-[#040c08]/95 ring-1 ring-emerald-500/30"
-                            : "bg-[#0e131e]/95 ring-1 ring-white/[0.08]",
+                        styles.depthMenu,
                     ].join(" ")}
                 >
                     {DEPTH_OPTIONS.map((option) => {
@@ -222,13 +361,7 @@ function DepthDropdown({
                                 }}
                                 className={[
                                     "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors",
-                                    active
-                                        ? doomsday
-                                            ? "bg-emerald-500/20 text-emerald-100"
-                                            : "bg-white/[0.1] text-white"
-                                        : doomsday
-                                          ? "text-zinc-300 hover:bg-emerald-500/10 hover:text-emerald-100"
-                                          : "text-zinc-300 hover:bg-white/[0.05] hover:text-white",
+                                    active ? styles.depthOptionActive : styles.depthOptionIdle,
                                 ].join(" ")}
                             >
                                 <div>
@@ -240,11 +373,7 @@ function DepthDropdown({
                                 <span
                                     className={[
                                         "font-mono text-[11px]",
-                                        active
-                                            ? doomsday
-                                                ? "text-emerald-300"
-                                                : "text-zinc-100"
-                                            : "text-zinc-500",
+                                        active ? styles.depthNumber : "text-zinc-500",
                                     ].join(" ")}
                                 >
                                     {option.value}
@@ -264,9 +393,13 @@ const STARTER_PROMPTS = [
     "What projects, dates, or milestones stand out?",
 ];
 
-let memoryDoomsdayTheme: boolean | null = null;
+let memoryTheme: WorkspaceTheme | null = null;
 
-function subscribeDoomsdayTheme(callback: () => void) {
+function isWorkspaceTheme(value: string | null): value is WorkspaceTheme {
+    return value === "default" || value === "doomsday" || value === "fantastic";
+}
+
+function subscribeWorkspaceTheme(callback: () => void) {
     window.addEventListener("storage", callback);
     window.addEventListener("divx-theme-change", callback);
     return () => {
@@ -275,12 +408,13 @@ function subscribeDoomsdayTheme(callback: () => void) {
     };
 }
 
-function getDoomsdaySnapshot(): boolean {
-    if (memoryDoomsdayTheme !== null) return memoryDoomsdayTheme;
+function getWorkspaceThemeSnapshot(): WorkspaceTheme {
+    if (memoryTheme !== null) return memoryTheme;
     try {
-        return window.localStorage.getItem("divx-theme") === "doomsday";
+        const stored = window.localStorage.getItem("divx-theme");
+        return isWorkspaceTheme(stored) ? stored : "default";
     } catch {
-        return false;
+        return "default";
     }
 }
 
@@ -294,23 +428,23 @@ export function RagWorkspace() {
     const [topK, setTopK] = useState<number>(5);
     const [input, setInput] = useState("");
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-    const doomsday = useSyncExternalStore(
-        subscribeDoomsdayTheme,
-        getDoomsdaySnapshot,
-        () => false
+    const theme = useSyncExternalStore(
+        subscribeWorkspaceTheme,
+        getWorkspaceThemeSnapshot,
+        () => "default"
     );
-    const [igniting, setIgniting] = useState(false);
+    const [ignitingTheme, setIgnitingTheme] = useState<WorkspaceTheme | null>(null);
 
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
     const ignitionTimerRef = useRef<number | null>(null);
 
     useEffect(() => {
-        if (doomsday) {
-            document.documentElement.dataset.theme = "doomsday";
-        } else {
+        if (theme === "default") {
             delete document.documentElement.dataset.theme;
+        } else {
+            document.documentElement.dataset.theme = theme;
         }
-    }, [doomsday]);
+    }, [theme]);
 
     useEffect(() => {
         return () => {
@@ -320,28 +454,30 @@ export function RagWorkspace() {
         };
     }, []);
 
-    const toggleDoomsdayMode = () => {
-        const next = !doomsday;
-        memoryDoomsdayTheme = next;
+    const selectTheme = (target: Exclude<WorkspaceTheme, "default">) => {
+        const next: WorkspaceTheme = theme === target ? "default" : target;
+        memoryTheme = next;
         try {
-            window.localStorage.setItem("divx-theme", next ? "doomsday" : "default");
+            window.localStorage.setItem("divx-theme", next);
         } catch {
             // Storage may be blocked in restricted contexts
         }
         window.dispatchEvent(new Event("divx-theme-change"));
 
-        if (next) {
-            setIgniting(true);
+        if (next !== "default") {
+            setIgnitingTheme(next);
             if (ignitionTimerRef.current !== null) {
                 window.clearTimeout(ignitionTimerRef.current);
             }
             ignitionTimerRef.current = window.setTimeout(() => {
-                setIgniting(false);
+                setIgnitingTheme(null);
             }, 1180);
         } else {
-            setIgniting(false);
+            setIgnitingTheme(null);
         }
     };
+
+    const styles = WORKSPACE_THEME_STYLES[theme];
 
     const transport = useMemo(
         () =>
@@ -509,18 +645,29 @@ export function RagWorkspace() {
             ? `All documents (${documents.length})`
             : `${selectedDocIds.length} selected`;
 
+    const isCollab = theme !== "default";
+    const isDoomsday = theme === "doomsday";
+    const isFantastic = theme === "fantastic";
+
     return (
         <div
             className={[
                 "relative flex h-dvh w-full max-w-full overflow-hidden text-zinc-100",
-                igniting ? "doom-thunder-shake" : "",
+                ignitingTheme === "doomsday" ? "doom-thunder-shake" : "",
             ].join(" ")}
         >
             <DoomsdayBackdrop
-                active={doomsday}
+                active={isDoomsday}
                 hasMessages={messages.length > 0}
                 isStreaming={isStreaming}
-                igniting={igniting}
+                igniting={ignitingTheme === "doomsday"}
+            />
+
+            <FantasticBackdrop
+                active={isFantastic}
+                hasMessages={messages.length > 0}
+                isStreaming={isStreaming}
+                igniting={ignitingTheme === "fantastic"}
             />
 
             {mobileSidebarOpen && (
@@ -534,28 +681,42 @@ export function RagWorkspace() {
             <aside
                 className={[
                     "fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col border-r backdrop-blur-xl transition-all duration-300 lg:static lg:translate-x-0",
-                    doomsday
-                        ? "border-emerald-500/20 bg-[#030906]/92 lg:bg-[#030a06]/65"
-                        : "border-white/[0.06] bg-[#090c14]/95 lg:bg-black/25",
+                    styles.sidebar,
                     mobileSidebarOpen ? "translate-x-0" : "-translate-x-full",
                 ].join(" ")}
             >
                 <div className="flex items-baseline justify-between px-5 pt-5 pb-3">
                     <div className="min-w-0">
                         <h1 className="flex flex-wrap items-baseline gap-x-1.5 font-serif text-xl tracking-tight text-white">
-                            <span className={doomsday ? "doom-studio-surge" : ""}>
+                            <span
+                                className={
+                                    isDoomsday
+                                        ? "doom-studio-surge"
+                                        : isFantastic
+                                          ? "f4-studio-surge"
+                                          : ""
+                                }
+                            >
                                 DivX{" "}
                                 <span
                                     className={[
                                         "italic transition-colors duration-500",
-                                        doomsday ? "text-emerald-200/90" : "text-zinc-400",
+                                        isDoomsday
+                                            ? "text-emerald-200/90"
+                                            : isFantastic
+                                              ? "text-sky-200/90"
+                                              : "text-zinc-400",
                                     ].join(" ")}
                                 >
                                     Studio
                                 </span>
                             </span>
-                            {doomsday && (
-                                <span className="inline-flex items-baseline gap-1">
+
+                            {isDoomsday && (
+                                <span
+                                    key="collab-doomsday"
+                                    className="inline-flex items-baseline gap-1"
+                                >
                                     <span className="doom-collab-x font-sans text-sm font-semibold text-emerald-300">
                                         ×
                                     </span>
@@ -564,19 +725,49 @@ export function RagWorkspace() {
                                     </span>
                                 </span>
                             )}
+
+                            {isFantastic && (
+                                <span
+                                    key="collab-fantastic"
+                                    className="inline-flex items-baseline gap-1"
+                                >
+                                    <span className="doom-collab-x font-sans text-sm font-semibold text-sky-300">
+                                        ×
+                                    </span>
+                                    <span className="doom-collab-word font-display text-[15px] uppercase bg-gradient-to-r from-sky-300 via-cyan-100 to-amber-200 bg-clip-text text-transparent drop-shadow-[0_0_14px_rgba(56,189,248,0.55)]">
+                                        FANTASTIC 4
+                                    </span>
+                                </span>
+                            )}
                         </h1>
-                        {doomsday && (
-                            <div className="doom-collab-line mt-1 h-[1.5px] w-full rounded-full bg-gradient-to-r from-emerald-400/80 via-amber-200/60 to-transparent" />
+
+                        {isCollab && (
+                            <div
+                                key={`line-${theme}`}
+                                className={[
+                                    "doom-collab-line mt-1 h-[1.5px] w-full rounded-full bg-gradient-to-r to-transparent",
+                                    isDoomsday
+                                        ? "from-emerald-400/80 via-amber-200/60"
+                                        : "from-sky-400/85 via-amber-200/60",
+                                ].join(" ")}
+                            />
                         )}
+
                         <p
                             className={[
                                 "mt-1 text-[11px] transition-colors duration-500",
-                                doomsday ? "text-emerald-300/65" : "text-zinc-500",
+                                isDoomsday
+                                    ? "text-emerald-300/65"
+                                    : isFantastic
+                                      ? "text-sky-200/70"
+                                      : "text-zinc-500",
                             ].join(" ")}
                         >
-                            {doomsday
+                            {isDoomsday
                                 ? "Private workspace · Doomsday edition"
-                                : "Private document workspace"}
+                                : isFantastic
+                                  ? "Private workspace · Fantastic edition"
+                                  : "Private document workspace"}
                         </p>
                     </div>
 
@@ -585,9 +776,7 @@ export function RagWorkspace() {
                         onClick={() => setMobileSidebarOpen(false)}
                         className={[
                             "rounded-lg px-2.5 py-1 text-xs transition-colors lg:hidden",
-                            doomsday
-                                ? "bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
-                                : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] hover:text-white",
+                            styles.closeBtn,
                         ].join(" ")}
                     >
                         Close
@@ -599,9 +788,7 @@ export function RagWorkspace() {
                     <div
                         className={[
                             "min-w-0 rounded-xl px-3.5 py-2.5 transition-colors",
-                            doomsday
-                                ? "bg-emerald-950/35 ring-1 ring-emerald-500/20"
-                                : "bg-white/[0.03]",
+                            styles.statusCard,
                         ].join(" ")}
                     >
                         <div className="flex items-center justify-between gap-2">
@@ -614,19 +801,12 @@ export function RagWorkspace() {
                                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                                         dbHealth?.connected
                                             ? dbHealth.tablesReady
-                                                ? doomsday
-                                                    ? "bg-emerald-400 shadow-[0_0_10px_rgba(74,222,128,0.95)]"
-                                                    : "bg-emerald-400"
+                                                ? `${isFantastic ? "bg-sky-400" : "bg-emerald-400"} ${styles.statusDotGlow}`
                                                 : "bg-amber-400"
                                             : "bg-rose-400"
                                     }`}
                                 />
-                                <span
-                                    className={[
-                                        "truncate text-xs",
-                                        doomsday ? "text-emerald-100/90" : "text-zinc-300",
-                                    ].join(" ")}
-                                >
+                                <span className={["truncate text-xs", styles.statusText].join(" ")}>
                                     {dbHealth
                                         ? dbHealth.connected
                                             ? `Online · ${dbHealth.chunksCount} passages`
@@ -641,9 +821,7 @@ export function RagWorkspace() {
                                 disabled={healthLoading}
                                 className={[
                                     "shrink-0 text-[11px] transition-colors disabled:opacity-40",
-                                    doomsday
-                                        ? "text-emerald-400/70 hover:text-emerald-200"
-                                        : "text-zinc-500 hover:text-zinc-200",
+                                    styles.refreshBtn,
                                 ].join(" ")}
                             >
                                 {healthLoading ? "..." : "Refresh"}
@@ -654,9 +832,7 @@ export function RagWorkspace() {
                             <div
                                 className={[
                                     "mt-2.5 flex items-center justify-between border-t pt-2 font-mono text-[10.5px]",
-                                    doomsday
-                                        ? "border-emerald-500/20 text-emerald-300/75"
-                                        : "border-white/[0.06] text-zinc-400",
+                                    styles.statusDivider,
                                 ].join(" ")}
                             >
                                 <span>{dbHealth.documentsCount} files</span>
@@ -676,14 +852,14 @@ export function RagWorkspace() {
                         <p
                             className={[
                                 "mb-2 text-[11px] font-medium tracking-wider uppercase",
-                                doomsday ? "text-emerald-400/65" : "text-zinc-500",
+                                styles.sectionLabel,
                             ].join(" ")}
                         >
                             Upload
                         </p>
                         <PdfDropzone
                             onIngestComplete={handleIngestComplete}
-                            doomsday={doomsday}
+                            theme={theme}
                         />
                     </div>
 
@@ -693,7 +869,7 @@ export function RagWorkspace() {
                             <p
                                 className={[
                                     "text-[11px] font-medium tracking-wider uppercase",
-                                    doomsday ? "text-emerald-400/65" : "text-zinc-500",
+                                    styles.sectionLabel,
                                 ].join(" ")}
                             >
                                 Library ({documents.length})
@@ -702,12 +878,7 @@ export function RagWorkspace() {
                                 <button
                                     type="button"
                                     onClick={() => setSelectedDocIds([])}
-                                    className={[
-                                        "text-[11px]",
-                                        doomsday
-                                            ? "text-emerald-300 hover:text-white"
-                                            : "text-zinc-400 hover:text-white",
-                                    ].join(" ")}
+                                    className={["text-[11px]", styles.allBtn].join(" ")}
                                 >
                                     All
                                 </button>
@@ -729,13 +900,7 @@ export function RagWorkspace() {
                                             key={doc.id}
                                             className={[
                                                 "group flex min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors",
-                                                selected
-                                                    ? doomsday
-                                                        ? "bg-emerald-500/18 text-emerald-100 ring-1 ring-emerald-400/35"
-                                                        : "bg-white/[0.09] text-white"
-                                                    : doomsday
-                                                      ? "text-zinc-300 hover:bg-emerald-500/10"
-                                                      : "text-zinc-300 hover:bg-white/[0.04]",
+                                                selected ? styles.docSelected : styles.docIdle,
                                             ].join(" ")}
                                         >
                                             <button
@@ -751,9 +916,7 @@ export function RagWorkspace() {
                                                 <p
                                                     className={[
                                                         "mt-0.5 font-mono text-[10.5px]",
-                                                        doomsday
-                                                            ? "text-emerald-400/60"
-                                                            : "text-zinc-500",
+                                                        styles.docMeta,
                                                     ].join(" ")}
                                                 >
                                                     {doc.totalPages} pages · {doc.chunksCount} passages
@@ -782,9 +945,7 @@ export function RagWorkspace() {
                 <header
                     className={[
                         "flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-3 transition-colors sm:gap-3 sm:px-8 sm:py-3.5",
-                        doomsday
-                            ? "border-emerald-500/18 bg-[#020704]/45 backdrop-blur-md"
-                            : "border-white/[0.06]",
+                        styles.header,
                     ].join(" ")}
                 >
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -793,59 +954,79 @@ export function RagWorkspace() {
                             onClick={() => setMobileSidebarOpen(true)}
                             className={[
                                 "shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors lg:hidden",
-                                doomsday
-                                    ? "bg-emerald-500/15 text-emerald-100 ring-1 ring-emerald-500/25 hover:bg-emerald-500/25"
-                                    : "bg-white/[0.06] text-zinc-200 hover:bg-white/[0.1]",
+                                styles.mobileLibBtn,
                             ].join(" ")}
                         >
                             Library
                         </button>
                         <div className="min-w-0">
-                            <p
-                                className={[
-                                    "truncate text-xs",
-                                    doomsday ? "text-emerald-400/75" : "text-zinc-400",
-                                ].join(" ")}
-                            >
+                            <p className={["truncate text-xs", styles.scopeMuted].join(" ")}>
                                 <span className="hidden sm:inline">Scope: </span>
-                                <span
-                                    className={doomsday ? "text-emerald-100" : "text-zinc-200"}
-                                >
-                                    {scopeLabel}
-                                </span>
+                                <span className={styles.scopeValue}>{scopeLabel}</span>
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-                        {/* Doomsday Reality Switch */}
+                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                        {/* Doomsday Switch */}
                         <button
                             type="button"
-                            onClick={toggleDoomsdayMode}
-                            aria-pressed={doomsday}
+                            onClick={() => selectTheme("doomsday")}
+                            aria-pressed={isDoomsday}
+                            title={
+                                isDoomsday
+                                    ? "Return to DivX Studio"
+                                    : "Switch to Doomsday edition"
+                            }
                             className={[
-                                "doom-shimmer-bg relative overflow-hidden rounded-xl px-2.5 py-1.5 text-xs font-semibold tracking-wider uppercase transition-all duration-300 active:scale-[0.97] sm:px-3.5",
-                                doomsday
+                                "doom-shimmer-bg relative overflow-hidden rounded-xl px-2.5 py-1.5 text-xs font-semibold tracking-wider uppercase transition-all duration-300 active:scale-[0.97] sm:px-3",
+                                isDoomsday
                                     ? "bg-gradient-to-r from-emerald-500 via-emerald-300 to-amber-200 text-black shadow-[0_0_24px_-4px_rgba(34,197,94,0.8)] hover:brightness-110"
                                     : "bg-gradient-to-r from-emerald-950/85 via-[#0b2719] to-emerald-900/75 text-emerald-200 ring-1 ring-emerald-500/35 hover:text-white hover:ring-emerald-400/75 hover:shadow-[0_0_22px_-4px_rgba(16,185,129,0.55)]",
                             ].join(" ")}
                         >
-                            {doomsday ? (
-                                <span className="font-cinzel tracking-[0.1em]">
-                                    <span className="sm:hidden">Studio</span>
-                                    <span className="hidden sm:inline">Exit Doomsday</span>
-                                </span>
-                            ) : (
-                                <span className="font-cinzel tracking-[0.1em]">
-                                    × Doomsday
-                                </span>
-                            )}
+                            <span className="font-cinzel tracking-[0.08em]">
+                                {isDoomsday ? (
+                                    <>
+                                        <span className="sm:hidden">Studio</span>
+                                        <span className="hidden sm:inline">Exit Doom</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <span className="sm:hidden">Doom</span>
+                                        <span className="hidden sm:inline">× Doomsday</span>
+                                    </>
+                                )}
+                            </span>
+                        </button>
+
+                        {/* Fantastic 4 Switch */}
+                        <button
+                            type="button"
+                            onClick={() => selectTheme("fantastic")}
+                            aria-pressed={isFantastic}
+                            title={
+                                isFantastic
+                                    ? "Return to DivX Studio"
+                                    : "Switch to Fantastic 4 edition"
+                            }
+                            className={[
+                                "doom-shimmer-bg relative flex items-center gap-1.5 overflow-hidden rounded-xl px-2.5 py-1.5 text-xs font-semibold tracking-wider uppercase transition-all duration-300 active:scale-[0.97] sm:px-3",
+                                isFantastic
+                                    ? "bg-gradient-to-r from-sky-300 via-cyan-100 to-amber-200 text-slate-950 shadow-[0_0_24px_-4px_rgba(56,189,248,0.85)] hover:brightness-110"
+                                    : "bg-gradient-to-r from-sky-950/85 via-[#0a2142] to-blue-900/75 text-sky-200 ring-1 ring-sky-400/35 hover:text-white hover:ring-sky-300/75 hover:shadow-[0_0_22px_-4px_rgba(56,189,248,0.55)]",
+                            ].join(" ")}
+                        >
+                            <FourEmblemIcon className="h-3.5 w-3.5 shrink-0" />
+                            <span className="hidden font-cinzel tracking-[0.08em] sm:inline">
+                                {isFantastic ? "Exit 4" : "Fantastic"}
+                            </span>
                         </button>
 
                         <DepthDropdown
                             value={topK}
                             onChange={setTopK}
-                            doomsday={doomsday}
+                            theme={theme}
                         />
 
                         {messages.length > 0 && (
@@ -854,9 +1035,7 @@ export function RagWorkspace() {
                                 onClick={() => setMessages([])}
                                 className={[
                                     "rounded-xl px-2.5 py-1.5 text-xs transition-colors sm:px-3",
-                                    doomsday
-                                        ? "bg-emerald-950/60 text-emerald-200 ring-1 ring-emerald-500/25 hover:bg-emerald-900/60 hover:text-white"
-                                        : "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
+                                    styles.newChatBtn,
                                 ].join(" ")}
                             >
                                 <span className="sm:hidden">New</span>
@@ -871,36 +1050,60 @@ export function RagWorkspace() {
                     <div className="mx-auto max-w-2xl space-y-6 sm:space-y-8">
                         {messages.length === 0 ? (
                             <div className="py-8 sm:py-16">
-                                {doomsday && (
-                                    <div className="mb-3 inline-flex flex-col">
-                                        <p className="flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.22em] text-emerald-300/85 uppercase">
-                                            <span className="doom-studio-surge">DivX Studio</span>
-                                            <span className="doom-collab-x text-emerald-400">
+                                {isCollab && (
+                                    <div key={`hero-${theme}`} className="mb-3 inline-flex flex-col">
+                                        <p
+                                            className={[
+                                                "flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.22em] uppercase",
+                                                isDoomsday ? "text-emerald-300/85" : "text-sky-200/85",
+                                            ].join(" ")}
+                                        >
+                                            <span
+                                                className={
+                                                    isDoomsday ? "doom-studio-surge" : "f4-studio-surge"
+                                                }
+                                            >
+                                                DivX Studio
+                                            </span>
+                                            <span
+                                                className={[
+                                                    "doom-collab-x",
+                                                    isDoomsday ? "text-emerald-400" : "text-sky-300",
+                                                ].join(" ")}
+                                            >
                                                 ×
                                             </span>
-                                            <span className="doom-collab-word font-display text-xs bg-gradient-to-r from-emerald-400 via-emerald-100 to-amber-200 bg-clip-text text-transparent">
-                                                DOOMSDAY
+                                            <span
+                                                className={[
+                                                    "doom-collab-word font-display text-xs bg-gradient-to-r bg-clip-text text-transparent",
+                                                    isDoomsday
+                                                        ? "from-emerald-400 via-emerald-100 to-amber-200"
+                                                        : "from-sky-300 via-cyan-100 to-amber-200",
+                                                ].join(" ")}
+                                            >
+                                                {isDoomsday ? "DOOMSDAY" : "FANTASTIC 4"}
                                             </span>
                                         </p>
-                                        <div className="doom-collab-line mt-1 h-[1px] w-full rounded-full bg-gradient-to-r from-emerald-400/70 via-amber-200/50 to-transparent" />
+                                        <div
+                                            className={[
+                                                "doom-collab-line mt-1 h-[1px] w-full rounded-full bg-gradient-to-r to-transparent",
+                                                isDoomsday
+                                                    ? "from-emerald-400/70 via-amber-200/50"
+                                                    : "from-sky-400/75 via-amber-200/50",
+                                            ].join(" ")}
+                                        />
                                     </div>
                                 )}
                                 <h2 className="font-serif text-[28px] leading-tight font-normal tracking-tight text-white sm:text-4xl">
                                     Ask anything about{" "}
-                                    <span
-                                        className={
-                                            doomsday
-                                                ? "doom-shimmer-bg bg-gradient-to-r from-emerald-400 via-emerald-200 to-amber-200 bg-clip-text italic text-transparent"
-                                                : "italic text-zinc-400"
-                                        }
-                                    >
+                                    <span className={styles.heroAccent}>
                                         your documents.
                                     </span>
                                 </h2>
                                 <p
                                     className={[
                                         "mt-3 max-w-lg text-sm leading-relaxed",
-                                        doomsday ? "text-zinc-300/85" : "text-zinc-400",
+                                        styles.heroLead,
                                     ].join(" ")}
                                 >
                                     Answers are drawn directly from passages inside your uploaded
@@ -916,9 +1119,7 @@ export function RagWorkspace() {
                                                 onClick={() => void submitQuery(prompt)}
                                                 className={[
                                                     "rounded-full px-3.5 py-2 text-left text-xs transition-all duration-200 sm:px-4",
-                                                    doomsday
-                                                        ? "bg-[#05120b]/80 text-emerald-100/90 ring-1 ring-emerald-500/25 backdrop-blur-md hover:-translate-y-0.5 hover:bg-emerald-950/90 hover:text-white hover:ring-emerald-400/55 hover:shadow-[0_6px_22px_-6px_rgba(34,197,94,0.5)] active:translate-y-0"
-                                                        : "bg-white/[0.04] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
+                                                    styles.starterChip,
                                                 ].join(" ")}
                                             >
                                                 {prompt}
@@ -930,9 +1131,7 @@ export function RagWorkspace() {
                                         <p
                                             className={[
                                                 "mt-6 hidden text-xs lg:block",
-                                                doomsday
-                                                    ? "text-emerald-300/70"
-                                                    : "text-zinc-500",
+                                                styles.emptyHint,
                                             ].join(" ")}
                                         >
                                             Upload a PDF in the sidebar to begin.
@@ -942,9 +1141,7 @@ export function RagWorkspace() {
                                             onClick={() => setMobileSidebarOpen(true)}
                                             className={[
                                                 "mt-5 rounded-xl px-4 py-2 text-xs font-medium transition-colors lg:hidden",
-                                                doomsday
-                                                    ? "bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/40 hover:bg-emerald-500/30"
-                                                    : "bg-white/[0.07] text-zinc-200 hover:bg-white/[0.12]",
+                                                styles.mobileUploadBtn,
                                             ].join(" ")}
                                         >
                                             Open Library to upload a PDF
@@ -963,9 +1160,7 @@ export function RagWorkspace() {
                                             <div
                                                 className={[
                                                     "max-w-[88%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed text-white sm:max-w-[82%]",
-                                                    doomsday
-                                                        ? "bg-gradient-to-br from-emerald-950/90 via-[#071a10]/90 to-black/90 ring-1 ring-emerald-400/25 shadow-[0_8px_28px_-12px_rgba(16,185,129,0.4)]"
-                                                        : "bg-white/[0.08]",
+                                                    styles.userBubble,
                                                 ].join(" ")}
                                             >
                                                 <p className="break-words whitespace-pre-wrap">
@@ -978,7 +1173,7 @@ export function RagWorkspace() {
 
                                 return (
                                     <div key={message.id} className="min-w-0">
-                                        <MarkdownMessage content={text} doomsday={doomsday} />
+                                        <MarkdownMessage content={text} theme={theme} />
 
                                         {message.metadata?.sources && (
                                             <SourcesPanel
@@ -986,7 +1181,7 @@ export function RagWorkspace() {
                                                 retrievalDurationMs={
                                                     message.metadata.retrievalDurationMs
                                                 }
-                                                doomsday={doomsday}
+                                                theme={theme}
                                             />
                                         )}
                                     </div>
@@ -995,12 +1190,7 @@ export function RagWorkspace() {
                         )}
 
                         {status === "submitted" && (
-                            <p
-                                className={[
-                                    "font-serif text-base italic",
-                                    doomsday ? "text-emerald-300/85" : "text-zinc-400",
-                                ].join(" ")}
-                            >
+                            <p className={["font-serif text-base italic", styles.thinking].join(" ")}>
                                 Reading through your documents...
                             </p>
                         )}
@@ -1021,9 +1211,7 @@ export function RagWorkspace() {
                         onSubmit={handleFormSubmit}
                         className={[
                             "mx-auto flex max-w-2xl items-end gap-2 rounded-2xl p-2 backdrop-blur-md transition-all",
-                            doomsday
-                                ? "bg-[#040c08]/85 ring-1 ring-emerald-500/25 focus-within:bg-[#05120b]/90 focus-within:ring-emerald-400/55 focus-within:shadow-[0_0_32px_-8px_rgba(16,185,129,0.5)]"
-                                : "bg-white/[0.045] focus-within:bg-white/[0.065]",
+                            styles.composer,
                         ].join(" ")}
                     >
                         <textarea
@@ -1058,9 +1246,7 @@ export function RagWorkspace() {
                                 disabled={!input.trim()}
                                 className={[
                                     "h-9 shrink-0 rounded-xl px-4 text-xs font-semibold transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-30",
-                                    doomsday
-                                        ? "doom-shimmer-bg bg-gradient-to-r from-emerald-400 via-emerald-300 to-amber-200 text-black shadow-[0_0_18px_-4px_rgba(52,211,153,0.65)] hover:brightness-110"
-                                        : "bg-zinc-100 text-zinc-950 hover:bg-white",
+                                    styles.sendBtn,
                                 ].join(" ")}
                             >
                                 Send

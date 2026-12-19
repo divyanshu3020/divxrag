@@ -18,3 +18,5 @@ export interface RagMessageMetadata {
 }
 
 export type RagUIMessage = UIMessage<RagMessageMetadata>;
+
+export type WorkspaceTheme = "default" | "doomsday" | "fantastic";

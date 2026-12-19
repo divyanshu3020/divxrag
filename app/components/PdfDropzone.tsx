@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { WorkspaceTheme } from "@/app/lib/rag-types";
 
 export interface IngestProgressItem {
     stage: string;
@@ -21,8 +22,45 @@ export interface IngestCompleteData {
 
 interface PdfDropzoneProps {
     onIngestComplete: (result: IngestCompleteData) => void;
-    doomsday?: boolean;
+    theme?: WorkspaceTheme;
 }
+
+const DROPZONE_THEME_STYLES: Record<
+    WorkspaceTheme,
+    {
+        idle: string;
+        valid: string;
+        browse: string;
+        sublabel: string;
+        statusCard: string;
+        progressBar: string;
+    }
+> = {
+    default: {
+        idle: "border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]",
+        valid: "border-slate-300/60 bg-white/[0.07]",
+        browse: "decoration-zinc-500",
+        sublabel: "text-zinc-500",
+        statusCard: "bg-white/[0.03]",
+        progressBar: "bg-slate-300",
+    },
+    doomsday: {
+        idle: "border-emerald-500/30 bg-emerald-950/20 hover:border-emerald-400/60 hover:bg-emerald-950/35 hover:shadow-[0_0_24px_-10px_rgba(16,185,129,0.45)]",
+        valid: "border-emerald-300/70 bg-emerald-500/15 shadow-[0_0_24px_-6px_rgba(34,197,94,0.5)]",
+        browse: "text-emerald-300 decoration-emerald-400/60",
+        sublabel: "text-emerald-400/65",
+        statusCard: "bg-emerald-950/35 ring-1 ring-emerald-500/20",
+        progressBar: "bg-gradient-to-r from-emerald-500 via-emerald-300 to-amber-300",
+    },
+    fantastic: {
+        idle: "border-sky-400/30 bg-sky-950/20 hover:border-sky-300/65 hover:bg-sky-950/35 hover:shadow-[0_0_24px_-10px_rgba(56,189,248,0.45)]",
+        valid: "border-sky-300/75 bg-sky-500/15 shadow-[0_0_24px_-6px_rgba(56,189,248,0.5)]",
+        browse: "text-sky-300 decoration-amber-200/65",
+        sublabel: "text-sky-300/65",
+        statusCard: "bg-sky-950/35 ring-1 ring-sky-400/25",
+        progressBar: "bg-gradient-to-r from-sky-400 via-cyan-200 to-amber-200",
+    },
+};
 
 function validatePdfFile(file: File): string | null {
     const isPdfExt = file.name.toLowerCase().endsWith(".pdf");
@@ -51,8 +89,9 @@ const STAGE_ORDER = [
 
 export function PdfDropzone({
     onIngestComplete,
-    doomsday = false,
+    theme = "default",
 }: PdfDropzoneProps) {
+    const themeStyles = DROPZONE_THEME_STYLES[theme];
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [dragState, setDragState] = useState<"idle" | "valid" | "invalid">("idle");
     const [isUploading, setIsUploading] = useState(false);
@@ -230,14 +269,10 @@ export function PdfDropzone({
                     "rounded-2xl border border-dashed px-4 py-5 text-center transition-all duration-200 select-none",
                     isUploading ? "cursor-wait opacity-85" : "cursor-pointer",
                     dragState === "valid"
-                        ? doomsday
-                            ? "border-emerald-300/70 bg-emerald-500/15 shadow-[0_0_24px_-6px_rgba(34,197,94,0.5)]"
-                            : "border-slate-300/60 bg-white/[0.07]"
+                        ? themeStyles.valid
                         : dragState === "invalid"
                           ? "border-rose-400/60 bg-rose-500/10"
-                          : doomsday
-                            ? "border-emerald-500/30 bg-emerald-950/20 hover:border-emerald-400/60 hover:bg-emerald-950/35 hover:shadow-[0_0_24px_-10px_rgba(16,185,129,0.45)]"
-                            : "border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]",
+                          : themeStyles.idle,
                 ].join(" ")}
             >
                 <input
@@ -278,9 +313,7 @@ export function PdfDropzone({
                             <span
                                 className={[
                                     "italic underline underline-offset-3 transition-colors",
-                                    doomsday
-                                        ? "text-emerald-300 decoration-emerald-400/60"
-                                        : "decoration-zinc-500",
+                                    themeStyles.browse,
                                 ].join(" ")}
                             >
                                 browse
@@ -289,7 +322,7 @@ export function PdfDropzone({
                         <p
                             className={[
                                 "mt-1 font-mono text-[10px] tracking-widest uppercase transition-colors",
-                                doomsday ? "text-emerald-400/65" : "text-zinc-500",
+                                themeStyles.sublabel,
                             ].join(" ")}
                         >
                             PDF files only
@@ -317,9 +350,7 @@ export function PdfDropzone({
                 <div
                     className={[
                         "min-w-0 rounded-xl px-3 py-2.5 text-xs",
-                        doomsday
-                            ? "bg-emerald-950/35 ring-1 ring-emerald-500/20"
-                            : "bg-white/[0.03]",
+                        themeStyles.statusCard,
                     ].join(" ")}
                 >
                     <div className="flex items-center justify-between gap-2">
@@ -351,9 +382,7 @@ export function PdfDropzone({
                                     ? "bg-rose-400"
                                     : currentStage === "done"
                                       ? "bg-emerald-400"
-                                      : doomsday
-                                        ? "bg-gradient-to-r from-emerald-500 via-emerald-300 to-amber-300"
-                                        : "bg-slate-300",
+                                      : themeStyles.progressBar,
                             ].join(" ")}
                         />
                     </div>

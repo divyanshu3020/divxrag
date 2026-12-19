@@ -241,6 +241,99 @@ export function DoomsdayBackdrop({
                 }}
             />
 
+            {/* Architectural X Stained-Glass Window & Diagonal Godrays */}
+            <div
+                className={[
+                    "absolute inset-0 flex items-center justify-center overflow-hidden transition-opacity duration-700 lg:pl-80",
+                    hasMessages ? "opacity-[0.14]" : "opacity-[0.28]",
+                ].join(" ")}
+            >
+                <svg
+                    viewBox="0 0 1000 1000"
+                    className="h-[115vmin] w-[115vmin] max-w-none -rotate-[14deg]"
+                    fill="none"
+                >
+                    <defs>
+                        <radialGradient id="xPaneGlowTop" cx="50%" cy="28%" r="48%">
+                            <stop offset="0%" stopColor="#fef08a" stopOpacity="0.9" />
+                            <stop offset="40%" stopColor="#4ade80" stopOpacity="0.55" />
+                            <stop offset="100%" stopColor="#052e16" stopOpacity="0.05" />
+                        </radialGradient>
+                        <radialGradient id="xPaneGlowRight" cx="76%" cy="50%" r="48%">
+                            <stop offset="0%" stopColor="#bbf7d0" stopOpacity="0.82" />
+                            <stop offset="45%" stopColor="#10b981" stopOpacity="0.5" />
+                            <stop offset="100%" stopColor="#041c10" stopOpacity="0.04" />
+                        </radialGradient>
+                        <radialGradient id="xPaneGlowBottom" cx="50%" cy="76%" r="50%">
+                            <stop offset="0%" stopColor="#d9f99d" stopOpacity="0.85" />
+                            <stop offset="42%" stopColor="#22c55e" stopOpacity="0.48" />
+                            <stop offset="100%" stopColor="#031209" stopOpacity="0.04" />
+                        </radialGradient>
+                        <radialGradient id="xPaneGlowLeft" cx="24%" cy="50%" r="48%">
+                            <stop offset="0%" stopColor="#86efac" stopOpacity="0.72" />
+                            <stop offset="48%" stopColor="#059669" stopOpacity="0.4" />
+                            <stop offset="100%" stopColor="#031209" stopOpacity="0.04" />
+                        </radialGradient>
+                        <linearGradient id="xGodray" x1="0.2" y1="0" x2="0.8" y2="1">
+                            <stop offset="0%" stopColor="#ecfdf5" stopOpacity="0.32" />
+                            <stop offset="50%" stopColor="#4ade80" stopOpacity="0.14" />
+                            <stop offset="100%" stopColor="#020503" stopOpacity="0" />
+                        </linearGradient>
+                        <radialGradient id="xFrameFade" cx="50%" cy="50%" r="50%">
+                            <stop offset="52%" stopColor="white" stopOpacity="1" />
+                            <stop offset="86%" stopColor="white" stopOpacity="0.45" />
+                            <stop offset="100%" stopColor="white" stopOpacity="0" />
+                        </radialGradient>
+                        <mask id="xWindowMask">
+                            <rect width="1000" height="1000" fill="url(#xFrameFade)" />
+                        </mask>
+                    </defs>
+
+                    <g mask="url(#xWindowMask)">
+                        {/* Four Illuminated Window Quadrants forming the Dark Obsidian X */}
+                        <path
+                            d="M500 412 L215 127 A402 402 0 0 1 785 127 Z"
+                            fill="url(#xPaneGlowTop)"
+                            stroke="rgba(167, 243, 208, 0.35)"
+                            strokeWidth="3"
+                        />
+                        <path
+                            d="M588 500 L873 215 A402 402 0 0 1 873 785 Z"
+                            fill="url(#xPaneGlowRight)"
+                            stroke="rgba(167, 243, 208, 0.32)"
+                            strokeWidth="3"
+                        />
+                        <path
+                            d="M500 588 L785 873 A402 402 0 0 1 215 873 Z"
+                            fill="url(#xPaneGlowBottom)"
+                            stroke="rgba(217, 249, 157, 0.35)"
+                            strokeWidth="3"
+                        />
+                        <path
+                            d="M412 500 L127 785 A402 402 0 0 1 127 215 Z"
+                            fill="url(#xPaneGlowLeft)"
+                            stroke="rgba(110, 231, 183, 0.28)"
+                            strokeWidth="3"
+                        />
+
+                        {/* Gothic Lead Tracery Lines inside Quadrants */}
+                        <g stroke="rgba(4, 18, 10, 0.68)" strokeWidth="5">
+                            <path d="M500 412 V110 M415 327 L340 165 M585 327 L660 165" />
+                            <path d="M588 500 H890 M673 415 L835 340 M673 585 L835 660" />
+                            <path d="M500 588 V890 M415 673 L340 835 M585 673 L660 835" />
+                            <path d="M412 500 H110 M327 415 L165 340 M327 585 L165 660" />
+                            <circle cx="500" cy="500" r="285" fill="none" strokeWidth="7" />
+                            <circle cx="500" cy="500" r="370" fill="none" strokeWidth="4" />
+                        </g>
+
+                        {/* Diagonal Volumetric Godrays Slicing Across the X Beam */}
+                        <polygon points="340,120 470,120 740,860 580,860" fill="url(#xGodray)" />
+                        <polygon points="620,160 725,160 920,760 810,760" fill="url(#xGodray)" />
+                        <polygon points="150,260 245,260 460,860 350,860" fill="url(#xGodray)" />
+                    </g>
+                </svg>
+            </div>
+
             {/* Vertical Luminous Emerald Light Curtains */}
             <div className="absolute inset-0 opacity-55 mix-blend-screen">
                 {LIGHT_CURTAINS.map((beam, idx) => (

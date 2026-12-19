@@ -1,17 +1,64 @@
 "use client";
 
 import React, { useState } from "react";
+import type { WorkspaceTheme } from "@/app/lib/rag-types";
+
+const MARKDOWN_THEME_STYLES: Record<
+    WorkspaceTheme,
+    {
+        codeWrap: string;
+        codeHeader: string;
+        inlineCode: string;
+        link: string;
+        citation: string;
+        quote: string;
+        bullet: string;
+        number: string;
+    }
+> = {
+    default: {
+        codeWrap: "bg-black/35",
+        codeHeader: "bg-white/[0.03] text-zinc-400",
+        inlineCode: "bg-white/[0.07] text-slate-200",
+        link: "text-slate-200 decoration-slate-400/50",
+        citation: "bg-white/[0.06] text-slate-300",
+        quote: "border-slate-400/40 text-zinc-300",
+        bullet: "bg-slate-400",
+        number: "text-slate-400",
+    },
+    doomsday: {
+        codeWrap: "bg-[#030a06]/85 ring-1 ring-emerald-500/20",
+        codeHeader: "bg-emerald-950/45 text-emerald-300/80",
+        inlineCode: "bg-emerald-500/15 text-emerald-200",
+        link: "text-emerald-300 decoration-emerald-400/50",
+        citation: "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25",
+        quote: "border-emerald-400/50 text-emerald-100/90",
+        bullet: "bg-emerald-400",
+        number: "text-emerald-400",
+    },
+    fantastic: {
+        codeWrap: "bg-[#030916]/85 ring-1 ring-sky-400/20",
+        codeHeader: "bg-sky-950/50 text-sky-200/85",
+        inlineCode: "bg-sky-500/15 text-sky-200",
+        link: "text-sky-300 decoration-amber-200/55",
+        citation: "bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/30",
+        quote: "border-sky-400/50 text-sky-100/90",
+        bullet: "bg-sky-400",
+        number: "text-sky-300",
+    },
+};
 
 function CodeBlock({
     language,
     code,
-    doomsday = false,
+    theme = "default",
 }: {
     language: string;
     code: string;
-    doomsday?: boolean;
+    theme?: WorkspaceTheme;
 }) {
     const [copied, setCopied] = useState(false);
+    const styles = MARKDOWN_THEME_STYLES[theme];
 
     const handleCopy = async () => {
         try {
@@ -24,18 +71,11 @@ function CodeBlock({
     };
 
     return (
-        <div
-            className={[
-                "my-4 overflow-hidden rounded-xl",
-                doomsday ? "bg-[#030a06]/85 ring-1 ring-emerald-500/20" : "bg-black/35",
-            ].join(" ")}
-        >
+        <div className={["my-4 overflow-hidden rounded-xl", styles.codeWrap].join(" ")}>
             <div
                 className={[
                     "flex items-center justify-between px-4 py-2 text-[11px]",
-                    doomsday
-                        ? "bg-emerald-950/45 text-emerald-300/80"
-                        : "bg-white/[0.03] text-zinc-400",
+                    styles.codeHeader,
                 ].join(" ")}
             >
                 <span className="font-mono lowercase tracking-wide">{language || "snippet"}</span>
@@ -60,8 +100,9 @@ const INLINE_TOKEN_RE =
 function renderInline(
     text: string,
     keyPrefix: string,
-    doomsday = false
+    theme: WorkspaceTheme = "default"
 ): React.ReactNode[] {
+    const styles = MARKDOWN_THEME_STYLES[theme];
     const nodes: React.ReactNode[] = [];
     let lastIndex = 0;
 
@@ -80,7 +121,7 @@ function renderInline(
         ) {
             nodes.push(
                 <strong key={key} className="font-semibold text-white">
-                    {renderInline(token.slice(2, -2), `${key}-b`, doomsday)}
+                    {renderInline(token.slice(2, -2), `${key}-b`, theme)}
                 </strong>
             );
         } else if (token.startsWith("`") && token.endsWith("`")) {
@@ -89,9 +130,7 @@ function renderInline(
                     key={key}
                     className={[
                         "rounded px-1.5 py-0.5 font-mono text-[12px]",
-                        doomsday
-                            ? "bg-emerald-500/15 text-emerald-200"
-                            : "bg-white/[0.07] text-slate-200",
+                        styles.inlineCode,
                     ].join(" ")}
                 >
                     {token.slice(1, -1)}
@@ -109,9 +148,7 @@ function renderInline(
                     rel="noopener noreferrer"
                     className={[
                         "underline underline-offset-3 transition-colors hover:text-white",
-                        doomsday
-                            ? "text-emerald-300 decoration-emerald-400/50"
-                            : "text-slate-200 decoration-slate-400/50",
+                        styles.link,
                     ].join(" ")}
                 >
                     {label}
@@ -124,9 +161,7 @@ function renderInline(
                     key={key}
                     className={[
                         "mx-1 inline-block rounded-md px-1.5 py-0.5 align-baseline font-mono text-[11px]",
-                        doomsday
-                            ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25"
-                            : "bg-white/[0.06] text-slate-300",
+                        styles.citation,
                     ].join(" ")}
                 >
                     {inner}
@@ -135,7 +170,7 @@ function renderInline(
         } else if (token.startsWith("*") && token.endsWith("*")) {
             nodes.push(
                 <em key={key} className="font-serif text-[15.5px] italic text-zinc-200">
-                    {renderInline(token.slice(1, -1), `${key}-i`, doomsday)}
+                    {renderInline(token.slice(1, -1), `${key}-i`, theme)}
                 </em>
             );
         } else {
@@ -163,11 +198,12 @@ function splitTableRow(line: string): string[] {
 
 export function MarkdownMessage({
     content,
-    doomsday = false,
+    theme = "default",
 }: {
     content: string;
-    doomsday?: boolean;
+    theme?: WorkspaceTheme;
 }) {
+    const styles = MARKDOWN_THEME_STYLES[theme];
     const lines = content.replace(/\r\n/g, "\n").split("\n");
     const blocks: React.ReactNode[] = [];
     let i = 0;
@@ -195,7 +231,7 @@ export function MarkdownMessage({
                     key={`code-${i}`}
                     language={lang}
                     code={codeLines.join("\n")}
-                    doomsday={doomsday}
+                    theme={theme}
                 />
             );
             continue;
@@ -219,7 +255,7 @@ export function MarkdownMessage({
                       : "mt-3.5 mb-1 text-sm font-semibold tracking-wide text-zinc-100";
             blocks.push(
                 <div key={`h-${i}`} className={cls}>
-                    {renderInline(text, `h-${i}`, doomsday)}
+                    {renderInline(text, `h-${i}`, theme)}
                 </div>
             );
             i++;
@@ -237,12 +273,10 @@ export function MarkdownMessage({
                     key={`bq-${i}`}
                     className={[
                         "my-3 border-l-2 pl-4 font-serif text-base italic",
-                        doomsday
-                            ? "border-emerald-400/50 text-emerald-100/90"
-                            : "border-slate-400/40 text-zinc-300",
+                        styles.quote,
                     ].join(" ")}
                 >
-                    {renderInline(quoteLines.join(" "), `bq-${i}`, doomsday)}
+                    {renderInline(quoteLines.join(" "), `bq-${i}`, theme)}
                 </blockquote>
             );
             continue;
@@ -270,7 +304,7 @@ export function MarkdownMessage({
                                         key={idx}
                                         className="px-3.5 py-2.5 font-medium text-zinc-200"
                                     >
-                                        {renderInline(h, `th-${i}-${idx}`, doomsday)}
+                                        {renderInline(h, `th-${i}-${idx}`, theme)}
                                     </th>
                                 ))}
                             </tr>
@@ -283,7 +317,7 @@ export function MarkdownMessage({
                                             {renderInline(
                                                 row[cIdx] ?? "",
                                                 `td-${i}-${rIdx}-${cIdx}`,
-                                                doomsday
+                                                theme
                                             )}
                                         </td>
                                     ))}
@@ -319,11 +353,11 @@ export function MarkdownMessage({
                             <span
                                 className={[
                                     "mt-2.5 h-1 w-1 shrink-0 rounded-full",
-                                    doomsday ? "bg-emerald-400" : "bg-slate-400",
+                                    styles.bullet,
                                 ].join(" ")}
                             />
                             <span className="min-w-0 flex-1 leading-[1.7]">
-                                {renderInline(item.text, `ul-${i}-${idx}`, doomsday)}
+                                {renderInline(item.text, `ul-${i}-${idx}`, theme)}
                             </span>
                         </li>
                     ))}
@@ -348,13 +382,13 @@ export function MarkdownMessage({
                             <span
                                 className={[
                                     "mt-0.5 min-w-5 font-mono text-xs",
-                                    doomsday ? "text-emerald-400" : "text-slate-400",
+                                    styles.number,
                                 ].join(" ")}
                             >
                                 {item.num}.
                             </span>
                             <span className="min-w-0 flex-1 leading-[1.7]">
-                                {renderInline(item.text, `ol-${i}-${idx}`, doomsday)}
+                                {renderInline(item.text, `ol-${i}-${idx}`, theme)}
                             </span>
                         </li>
                     ))}
@@ -383,7 +417,7 @@ export function MarkdownMessage({
                 key={`p-${i}`}
                 className="my-2.5 leading-[1.75] text-zinc-200/95 first:mt-0 last:mb-0"
             >
-                {renderInline(paraLines.join(" "), `p-${i}`, doomsday)}
+                {renderInline(paraLines.join(" "), `p-${i}`, theme)}
             </p>
         );
     }

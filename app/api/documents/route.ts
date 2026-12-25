@@ -12,7 +12,10 @@ export async function GET(request: NextRequest) {
     try {
         logger.info("DOCUMENTS", "GET /api/documents requested");
         const documents = await listDocuments();
-        return NextResponse.json({ documents });
+        return NextResponse.json(
+            { documents },
+            { headers: { "Cache-Control": "no-store" } }
+        );
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         logger.error("DOCUMENTS", "Failed to list documents", { error: message });

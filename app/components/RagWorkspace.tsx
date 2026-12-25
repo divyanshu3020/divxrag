@@ -451,6 +451,8 @@ export function RagWorkspace() {
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
     const ignitionTimerRef = useRef<number | null>(null);
     const authMsgSeqRef = useRef(0);
+    const docsFetchSeqRef = useRef(0);
+    const deletingIdsRef = useRef<Set<string>>(new Set());
 
     useEffect(() => {
         if (theme === "default") {
@@ -536,11 +538,13 @@ export function RagWorkspace() {
     }, []);
 
     const refreshDocuments = useCallback(async (options?: { silent?: boolean }) => {
+        const seq = ++docsFetchSeqRef.current;
         if (!options?.silent) {
             setDocsLoading(true);
         }
         try {
             const res = await fetch("/api/documents", { cache: "no-store" });
+            if (seq !== docsFetchSeqRef.current) return;
             if (res.status === 401) {
                 setIsUnlocked(false);
                 setDocuments([]);
@@ -548,20 +552,15 @@ export function RagWorkspace() {
             }
             if (!res.ok) throw new Error("Failed to fetch documents");
             const data = (await res.json()) as { documents?: IndexedDocument[] };
-            setDocuments((prev) => {
-                const fetched = data.documents ?? [];
-                // Preserve any freshly uploaded doc if DB read lags behind write
-                if (fetched.length === 0 && prev.length > 0 && options?.silent) {
-                    return prev;
-                }
-                return fetched;
-            });
+            if (seq !== docsFetchSeqRef.current) return;
+            const fetched = (data.documents ?? []).filter(
+                (d) => !deletingIdsRef.current.has(d.id)
+            );
+            setDocuments(fetched);
         } catch {
-            if (!options?.silent) {
-                setDocuments((prev) => prev);
-            }
+            // Keep current documents on transient fetch failure
         } finally {
-            if (!options?.silent) {
+            if (!options?.silent && seq === docsFetchSeqRef.current) {
                 setDocsLoading(false);
             }
         }
@@ -775,6 +774,7 @@ export function RagWorkspace() {
 
     const handleIngestComplete = useCallback(
         (result: IngestCompleteData) => {
+            docsFetchSeqRef.current++;
             setDocuments((prev) => {
                 const nextDoc: IndexedDocument = {
                     id: result.documentId,
@@ -803,18 +803,51 @@ export function RagWorkspace() {
     );
 
     const handleDeleteDocument = async (id: string) => {
+        if (deletingIdsRef.current.has(id)) return;
+        deletingIdsRef.current.add(id);
+        docsFetchSeqRef.current++;
+
+        const targetDoc = documents.find((d) => d.id === id);
+        setSelectedDocIds((prev) => prev.filter((docId) => docId !== id));
+        setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+        if (targetDoc) {
+            setDbHealth((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          documentsCount: Math.max(0, prev.documentsCount - 1),
+                          chunksCount: Math.max(0, prev.chunksCount - targetDoc.chunksCount),
+                      }
+                    : prev
+            );
+        }
+
         try {
             const res = await fetch(`/api/documents?id=${encodeURIComponent(id)}`, {
                 method: "DELETE",
             });
-            if (res.ok) {
-                setSelectedDocIds((prev) => prev.filter((docId) => docId !== id));
-                setDocuments((prev) => prev.filter((doc) => doc.id !== id));
-                void refreshDocuments({ silent: true });
-                void refreshHealth();
+            if (res.status === 401) {
+                setIsUnlocked(false);
+                setDocuments([]);
+                return;
             }
+            if (!res.ok && res.status !== 404 && targetDoc) {
+                // Restore only on real server/network failure
+                setDocuments((prev) =>
+                    prev.some((d) => d.id === id) ? prev : [targetDoc, ...prev]
+                );
+                return;
+            }
+            void refreshDocuments({ silent: true });
+            void refreshHealth();
         } catch {
-            // Keep UI responsive
+            if (targetDoc) {
+                setDocuments((prev) =>
+                    prev.some((d) => d.id === id) ? prev : [targetDoc, ...prev]
+                );
+            }
+        } finally {
+            deletingIdsRef.current.delete(id);
         }
     };
 

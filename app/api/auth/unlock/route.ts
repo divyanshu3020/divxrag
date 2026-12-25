@@ -4,7 +4,7 @@ import {
     getConfiguredOwnerName,
     isAuthConfigured,
     SESSION_COOKIE_NAME,
-    verifyPassphrase,
+    verifyChallengeProof,
 } from "@/app/lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -15,10 +15,20 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    const body = (await req.json().catch(() => null)) as { password?: string } | null;
-    const candidate = typeof body?.password === "string" ? body.password : "";
+    const body = (await req.json().catch(() => null)) as {
+        nonce?: string;
+        exp?: number;
+        sig?: string;
+        proof?: string;
+    } | null;
 
-    const ok = await verifyPassphrase(candidate);
+    const ok = await verifyChallengeProof({
+        nonce: body?.nonce,
+        exp: body?.exp,
+        sig: body?.sig,
+        proof: body?.proof,
+    });
+
     if (!ok) {
         return NextResponse.json(
             { authenticated: false, error: "Incorrect passphrase." },

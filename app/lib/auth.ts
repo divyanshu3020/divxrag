@@ -81,6 +81,93 @@ export async function verifyPassphrase(candidate: string): Promise<boolean> {
     return constantTimeEqual(a, b);
 }
 
+const CHALLENGE_TTL_MS = 1000 * 60 * 2; // 2 minutes
+
+export interface AuthChallenge {
+    nonce: string;
+    exp: number;
+    sig: string;
+}
+
+export async function createAuthChallenge(): Promise<AuthChallenge> {
+    const randomBytes = new Uint8Array(24);
+    crypto.getRandomValues(randomBytes);
+    const nonce = toBase64Url(randomBytes);
+    const exp = Date.now() + CHALLENGE_TTL_MS;
+    const key = await importHmacKey(getSigningSecret());
+    const sigBytes = await crypto.subtle.sign(
+        "HMAC",
+        key,
+        encoder.encode(`${nonce}.${exp}`)
+    );
+    return {
+        nonce,
+        exp,
+        sig: toBase64Url(new Uint8Array(sigBytes)),
+    };
+}
+
+export async function verifyChallengeProof(input: {
+    nonce?: string;
+    exp?: number;
+    sig?: string;
+    proof?: string;
+}): Promise<boolean> {
+    const expectedPassword = getConfiguredPassword();
+    if (
+        !expectedPassword ||
+        typeof input.nonce !== "string" ||
+        typeof input.exp !== "number" ||
+        typeof input.sig !== "string" ||
+        typeof input.proof !== "string"
+    ) {
+        return false;
+    }
+
+    if (Date.now() > input.exp) {
+        return false;
+    }
+
+    const sigBytes = fromBase64Url(input.sig);
+    const proofBytes = fromBase64Url(input.proof);
+    if (!sigBytes || !proofBytes) {
+        return false;
+    }
+
+    try {
+        const serverKey = await importHmacKey(getSigningSecret());
+        const validChallenge = await crypto.subtle.verify(
+            "HMAC",
+            serverKey,
+            sigBytes.buffer.slice(
+                sigBytes.byteOffset,
+                sigBytes.byteOffset + sigBytes.byteLength
+            ) as ArrayBuffer,
+            encoder.encode(`${input.nonce}.${input.exp}`)
+        );
+        if (!validChallenge) return false;
+
+        const passwordHash = await sha256Bytes(expectedPassword);
+        const proofKey = await crypto.subtle.importKey(
+            "raw",
+            passwordHash.buffer.slice(
+                passwordHash.byteOffset,
+                passwordHash.byteOffset + passwordHash.byteLength
+            ) as ArrayBuffer,
+            { name: "HMAC", hash: "SHA-256" },
+            false,
+            ["sign"]
+        );
+        const expectedProof = new Uint8Array(
+            await crypto.subtle.sign("HMAC", proofKey, encoder.encode(input.nonce))
+        );
+
+        return constantTimeEqual(proofBytes, expectedProof);
+    } catch {
+        return false;
+    }
+}
+
 export async function createSessionToken(): Promise<string> {
     const exp = Date.now() + SESSION_TTL_MS;
     const payload = JSON.stringify({

@@ -658,10 +658,57 @@ export function RagWorkspace() {
         setIsUnlocking(true);
 
         try {
+            if (!window.crypto?.subtle) {
+                throw new Error("Secure Web Crypto API is unavailable in this context.");
+            }
+
+            const challengeRes = await fetch("/api/auth/challenge", { cache: "no-store" });
+            const challenge = (await challengeRes.json().catch(() => null)) as {
+                nonce?: string;
+                exp?: number;
+                sig?: string;
+                error?: string;
+            } | null;
+
+            if (
+                !challengeRes.ok ||
+                !challenge?.nonce ||
+                typeof challenge.exp !== "number" ||
+                !challenge.sig
+            ) {
+                throw new Error(challenge?.error ?? "Unable to start unlock challenge.");
+            }
+
+            const enc = new TextEncoder();
+            const pwDigest = await window.crypto.subtle.digest("SHA-256", enc.encode(trimmed));
+            const proofKey = await window.crypto.subtle.importKey(
+                "raw",
+                pwDigest,
+                { name: "HMAC", hash: "SHA-256" },
+                false,
+                ["sign"]
+            );
+            const proofSig = new Uint8Array(
+                await window.crypto.subtle.sign("HMAC", proofKey, enc.encode(challenge.nonce))
+            );
+            let proofBinary = "";
+            for (let i = 0; i < proofSig.length; i++) {
+                proofBinary += String.fromCharCode(proofSig[i]);
+            }
+            const proof = btoa(proofBinary)
+                .replace(/\+/g, "-")
+                .replace(/\//g, "_")
+                .replace(/=+$/, "");
+
             const res = await fetch("/api/auth/unlock", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ password: trimmed }),
+                body: JSON.stringify({
+                    nonce: challenge.nonce,
+                    exp: challenge.exp,
+                    sig: challenge.sig,
+                    proof,
+                }),
             });
             const data = (await res.json().catch(() => null)) as {
                 authenticated?: boolean;

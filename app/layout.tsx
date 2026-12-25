@@ -38,7 +38,7 @@ const cinzel = Cinzel({
 
 export const metadata: Metadata = {
   title: "DivX — Document Studio",
-  description: "Private workspace to upload PDFs and ask questions across your documents",
+  description: "Private workspace to upload PDFs & Markdown files and ask questions across your documents",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

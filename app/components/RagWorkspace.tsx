@@ -252,7 +252,11 @@ function SourcesPanel({
                                         className={["min-w-0 truncate font-medium", styles.sourceTitle].join(" ")}
                                     >
                                         {src.fileName}
-                                        {src.pageNumber !== null ? ` · p. ${src.pageNumber}` : ""}
+                                        {src.pageNumber !== null
+                                            ? ` · p. ${src.pageNumber}`
+                                            : src.sectionTitle
+                                              ? ` · § ${src.sectionTitle}`
+                                              : ""}
                                     </span>
                                     <span
                                         className={["shrink-0 font-mono text-[10.5px]", styles.sourceMatch].join(" ")}
@@ -889,12 +893,15 @@ export function RagWorkspace() {
                             <p className="py-2 text-xs text-zinc-500">Loading library...</p>
                         ) : documents.length === 0 ? (
                             <p className="py-2 text-xs leading-relaxed text-zinc-500">
-                                No PDFs uploaded yet.
+                                No documents uploaded yet.
                             </p>
                         ) : (
                             <div className="space-y-1">
                                 {documents.map((doc) => {
                                     const selected = selectedDocIds.includes(doc.id);
+                                    const isMd =
+                                        doc.fileName.toLowerCase().endsWith(".md") ||
+                                        doc.fileName.toLowerCase().endsWith(".markdown");
                                     return (
                                         <div
                                             key={doc.id}
@@ -907,7 +914,7 @@ export function RagWorkspace() {
                                                 type="button"
                                                 onClick={() => toggleDocSelection(doc.id)}
                                                 className="min-w-0 flex-1 text-left"
-                                                title="Focus conversation on this PDF"
+                                                title="Focus conversation on this document"
                                             >
                                                 <p className="truncate font-medium">
                                                     {selected ? "● " : ""}
@@ -919,7 +926,10 @@ export function RagWorkspace() {
                                                         styles.docMeta,
                                                     ].join(" ")}
                                                 >
-                                                    {doc.totalPages} pages · {doc.chunksCount} passages
+                                                    {isMd
+                                                        ? `${doc.totalPages} section${doc.totalPages === 1 ? "" : "s"}`
+                                                        : `${doc.totalPages} pages`}{" "}
+                                                    · {doc.chunksCount} passages
                                                 </p>
                                             </button>
 
@@ -1107,7 +1117,7 @@ export function RagWorkspace() {
                                     ].join(" ")}
                                 >
                                     Answers are drawn directly from passages inside your uploaded
-                                    PDFs, complete with page references.
+                                    PDFs and Markdown files, complete with source references.
                                 </p>
 
                                 {documents.length > 0 ? (
@@ -1134,7 +1144,7 @@ export function RagWorkspace() {
                                                 styles.emptyHint,
                                             ].join(" ")}
                                         >
-                                            Upload a PDF in the sidebar to begin.
+                                            Upload a PDF or Markdown file in the sidebar to begin.
                                         </p>
                                         <button
                                             type="button"
@@ -1144,7 +1154,7 @@ export function RagWorkspace() {
                                                 styles.mobileUploadBtn,
                                             ].join(" ")}
                                         >
-                                            Open Library to upload a PDF
+                                            Open Library to upload a document
                                         </button>
                                     </>
                                 )}
@@ -1226,7 +1236,7 @@ export function RagWorkspace() {
                             }}
                             placeholder={
                                 documents.length === 0
-                                    ? "Upload a PDF first, then ask a question..."
+                                    ? "Upload a PDF or Markdown file first, then ask a question..."
                                     : "Ask a question..."
                             }
                             className="max-h-36 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:text-sm"

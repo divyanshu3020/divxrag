@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractPdfPages } from "@/app/lib/pdf";
-import { chunkPages } from "@/app/lib/chunker";
+import { extractMarkdownSections } from "@/app/lib/markdown";
+import { chunkPages, type ChunkableSegment } from "@/app/lib/chunker";
 import { embedTexts } from "@/app/lib/embedding";
 import { storeDocumentWithChunks } from "@/app/lib/vector-store";
 import { checkDbStatus } from "@/app/lib/db";
@@ -22,32 +23,73 @@ export interface IngestStageEvent {
     timestamp: string;
 }
 
-function isStrictPdfFile(file: File, buffer: Buffer): { valid: boolean; reason?: string } {
-    const hasPdfExtension = file.name.toLowerCase().endsWith(".pdf");
-    const hasValidMime =
-        file.type === "application/pdf" || file.type === "" || file.type === "application/x-pdf";
+function validateUploadFile(
+    file: File,
+    buffer: Buffer
+): { valid: boolean; fileType?: "pdf" | "md"; reason?: string } {
+    const lowerName = file.name.toLowerCase();
+    const isPdfExt = lowerName.endsWith(".pdf");
+    const isMdExt = lowerName.endsWith(".md") || lowerName.endsWith(".markdown");
 
-    if (!hasPdfExtension || !hasValidMime) {
+    if (buffer.byteLength === 0) {
         return {
             valid: false,
-            reason: "Only PDF files (.pdf) are supported",
+            reason: "Uploaded file is empty.",
         };
     }
 
-    const header = buffer.subarray(0, 5).toString("ascii");
-    if (header !== "%PDF-") {
-        return {
-            valid: false,
-            reason: "Invalid PDF signature. Please upload a valid PDF file.",
-        };
+    if (isPdfExt) {
+        const hasValidPdfMime =
+            file.type === "application/pdf" ||
+            file.type === "" ||
+            file.type === "application/x-pdf";
+
+        if (!hasValidPdfMime) {
+            return {
+                valid: false,
+                reason: "Invalid MIME type for PDF file.",
+            };
+        }
+
+        const header = buffer.subarray(0, 5).toString("ascii");
+        if (header !== "%PDF-") {
+            return {
+                valid: false,
+                reason: "Invalid PDF signature. Please upload a valid PDF file.",
+            };
+        }
+
+        return { valid: true, fileType: "pdf" };
     }
 
-    return { valid: true };
+    if (isMdExt) {
+        const hasValidMdMime =
+            file.type === "" ||
+            file.type === "text/markdown" ||
+            file.type === "text/x-markdown" ||
+            file.type === "text/plain" ||
+            file.type === "application/octet-stream";
+
+        if (!hasValidMdMime) {
+            return {
+                valid: false,
+                reason: "Invalid MIME type for Markdown file.",
+            };
+        }
+
+        return { valid: true, fileType: "md" };
+    }
+
+    return {
+        valid: false,
+        reason: "Only PDF (.pdf) and Markdown (.md) files are supported.",
+    };
 }
 
 async function runIngestionPipeline(
     file: File,
     buffer: Buffer,
+    fileType: "pdf" | "md",
     onProgress?: (event: IngestStageEvent) => void
 ) {
     const pipelineStart = Date.now();
@@ -70,8 +112,9 @@ async function runIngestionPipeline(
         onProgress?.(event);
     };
 
-    logger.info("INGEST", "Starting background PDF ingestion pipeline", {
+    logger.info("INGEST", "Starting background document ingestion pipeline", {
         fileName: file.name,
+        fileType,
         fileSizeBytes: buffer.byteLength,
         mimeType: file.type || "unknown",
     });
@@ -88,31 +131,53 @@ async function runIngestionPipeline(
         latencyMs: dbStatus.latencyMs,
     });
 
-    emit("extracting", `Reading pages from ${file.name}...`);
-    const extracted = await extractPdfPages(buffer);
+    let segments: ChunkableSegment[] = [];
+    let totalUnits = 0;
+    const unitLabel = fileType === "md" ? "section" : "page";
 
-    if (extracted.pages.length === 0) {
-        logger.warn("INGEST", "PDF contained no extractable text", {
-            fileName: file.name,
-            totalPages: extracted.totalPages,
-        });
-        throw new Error("No extractable text found in PDF");
+    emit("extracting", `Reading ${unitLabel}s from ${file.name}...`);
+
+    if (fileType === "md") {
+        const extracted = extractMarkdownSections(buffer, file.name);
+        if (extracted.sections.length === 0) {
+            logger.warn("INGEST", "Markdown file contained no extractable text", {
+                fileName: file.name,
+            });
+            throw new Error("No extractable text found in Markdown file");
+        }
+        segments = extracted.sections.map((s) => ({
+            pageNumber: s.sectionNumber,
+            sectionTitle: s.sectionTitle,
+            text: s.text,
+        }));
+        totalUnits = extracted.totalSections;
+    } else {
+        const extracted = await extractPdfPages(buffer);
+        if (extracted.pages.length === 0) {
+            logger.warn("INGEST", "PDF contained no extractable text", {
+                fileName: file.name,
+                totalPages: extracted.totalPages,
+            });
+            throw new Error("No extractable text found in PDF");
+        }
+        segments = extracted.pages;
+        totalUnits = extracted.totalPages;
     }
 
     emit(
         "extracting",
-        `Read ${extracted.pages.length} page(s) of ${extracted.totalPages}`,
+        `Read ${segments.length} ${unitLabel}(s) of ${totalUnits}`,
         {
-            totalPages: extracted.totalPages,
-            pagesCount: extracted.pages.length,
+            totalPages: totalUnits,
+            pagesCount: segments.length,
         }
     );
 
     emit("chunking", "Organizing document passages...");
-    const chunks = chunkPages(extracted.pages, { chunkSize: 800, overlap: 120 });
+    const chunks = chunkPages(segments, { chunkSize: 800, overlap: 120, fileType });
 
     if (chunks.length === 0) {
-        throw new Error("No passages could be extracted from PDF");
+        throw new Error("No passages could be extracted from document");
     }
 
     emit("chunking", `Prepared ${chunks.length} passage(s)`, {
@@ -141,7 +206,7 @@ async function runIngestionPipeline(
     emit("storing", `Saving ${chunks.length} passages to library...`);
     const stored = await storeDocumentWithChunks({
         fileName: file.name,
-        totalPages: extracted.totalPages,
+        totalPages: totalUnits,
         chunks,
         vectors,
     });
@@ -150,18 +215,18 @@ async function runIngestionPipeline(
     const summary = {
         documentId: stored.documentId,
         fileName: file.name,
-        totalPages: extracted.totalPages,
-        pagesCount: extracted.pages.length,
+        totalPages: totalUnits,
+        pagesCount: segments.length,
         chunksCount: chunks.length,
         insertedChunksCount: stored.insertedChunksCount,
         durationMs,
     };
 
-    logger.info("INGEST", "Completed background PDF ingestion pipeline", summary);
+    logger.info("INGEST", "Completed background document ingestion pipeline", summary);
 
     emit(
         "done",
-        `Ready: ${file.name} (${chunks.length} passages across ${extracted.totalPages} pages)`,
+        `Ready: ${file.name} (${chunks.length} passages across ${totalUnits} ${unitLabel}${totalUnits === 1 ? "" : "s"})`,
         summary,
         "complete"
     );
@@ -178,7 +243,7 @@ export async function POST(request: NextRequest) {
         request.headers.get("accept")?.includes("application/x-ndjson");
 
     try {
-        logger.info("INGEST", "Received PDF upload request", {
+        logger.info("INGEST", "Received document upload request", {
             streamingProgress: wantsStream,
         });
 
@@ -191,23 +256,25 @@ export async function POST(request: NextRequest) {
         }
 
         const buffer = Buffer.from(await file.arrayBuffer());
-        const validation = isStrictPdfFile(file, buffer);
+        const validation = validateUploadFile(file, buffer);
 
-        if (!validation.valid) {
-            logger.warn("INGEST", "Upload rejected: invalid non-PDF file", {
+        if (!validation.valid || !validation.fileType) {
+            logger.warn("INGEST", "Upload rejected: unsupported or invalid file", {
                 fileName: file.name,
                 mimeType: file.type || "unknown",
                 sizeBytes: buffer.byteLength,
                 reason: validation.reason,
             });
             return NextResponse.json(
-                { error: validation.reason ?? "Only PDF files are supported" },
+                { error: validation.reason ?? "Only PDF and Markdown files are supported" },
                 { status: 400 }
             );
         }
 
+        const fileType = validation.fileType;
+
         if (!wantsStream) {
-            const result = await runIngestionPipeline(file, buffer);
+            const result = await runIngestionPipeline(file, buffer, fileType);
             return NextResponse.json(result);
         }
 
@@ -221,18 +288,19 @@ export async function POST(request: NextRequest) {
                 sendEvent({
                     type: "progress",
                     stage: "validating",
-                    message: `Validated PDF file (${file.name}, ${(buffer.byteLength / 1024).toFixed(1)} KB)`,
-                    detail: { fileName: file.name, sizeBytes: buffer.byteLength },
+                    message: `Validated ${fileType.toUpperCase()} file (${file.name}, ${(buffer.byteLength / 1024).toFixed(1)} KB)`,
+                    detail: { fileName: file.name, fileType, sizeBytes: buffer.byteLength },
                     timestamp: new Date().toISOString(),
                 });
 
                 try {
-                    await runIngestionPipeline(file, buffer, sendEvent);
+                    await runIngestionPipeline(file, buffer, fileType, sendEvent);
                 } catch (error) {
                     const message =
-                        error instanceof Error ? error.message : "Failed to process PDF";
-                    logger.error("INGEST", "Streaming PDF ingestion failed", {
+                        error instanceof Error ? error.message : "Failed to process document";
+                    logger.error("INGEST", "Streaming document ingestion failed", {
                         fileName: file.name,
+                        fileType,
                         error: message,
                     });
                     sendEvent({
@@ -254,10 +322,14 @@ export async function POST(request: NextRequest) {
             },
         });
     } catch (error) {
-        const message = error instanceof Error ? error.message : "Failed to process PDF";
-        logger.error("INGEST", "PDF ingestion failed", { error: message });
+        const message = error instanceof Error ? error.message : "Failed to process document";
+        logger.error("INGEST", "Document ingestion failed", { error: message });
         const status =
-            message.includes("No extractable text") || message.includes("Only PDF") ? 400 : 500;
+            message.includes("No extractable text") ||
+            message.includes("Only PDF") ||
+            message.includes("Invalid Markdown")
+                ? 400
+                : 500;
         return NextResponse.json({ error: message }, { status });
     }
 }

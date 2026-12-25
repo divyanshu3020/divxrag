@@ -5,6 +5,7 @@ export interface RagSourceCitation {
     documentId: string;
     fileName: string;
     pageNumber: number | null;
+    sectionTitle?: string | null;
     chunkIndex: number;
     similarity: number;
     excerpt: string;

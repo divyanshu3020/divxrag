@@ -62,16 +62,37 @@ const DROPZONE_THEME_STYLES: Record<
     },
 };
 
-function validatePdfFile(file: File): string | null {
-    const isPdfExt = file.name.toLowerCase().endsWith(".pdf");
-    const isPdfMime =
-        file.type === "application/pdf" ||
-        file.type === "" ||
-        file.type === "application/x-pdf";
+function validateDocumentFile(file: File): string | null {
+    const lowerName = file.name.toLowerCase();
+    const isPdfExt = lowerName.endsWith(".pdf");
+    const isMdExt = lowerName.endsWith(".md") || lowerName.endsWith(".markdown");
 
-    if (!isPdfExt || !isPdfMime) {
-        return `Rejected "${file.name}": Only PDF files (.pdf) are allowed.`;
+    if (!isPdfExt && !isMdExt) {
+        return `Rejected "${file.name}": Only PDF (.pdf) and Markdown (.md) files are allowed.`;
     }
+
+    if (isPdfExt) {
+        const isPdfMime =
+            file.type === "application/pdf" ||
+            file.type === "" ||
+            file.type === "application/x-pdf";
+        if (!isPdfMime) {
+            return `Rejected "${file.name}": Invalid PDF MIME type.`;
+        }
+    }
+
+    if (isMdExt) {
+        const isMdMime =
+            file.type === "" ||
+            file.type === "text/markdown" ||
+            file.type === "text/x-markdown" ||
+            file.type === "text/plain" ||
+            file.type === "application/octet-stream";
+        if (!isMdMime) {
+            return `Rejected "${file.name}": Invalid Markdown MIME type.`;
+        }
+    }
+
     if (file.size === 0) {
         return `Rejected "${file.name}": File is empty.`;
     }
@@ -81,7 +102,7 @@ function validatePdfFile(file: File): string | null {
 const STAGE_ORDER = [
     { key: "validating", label: "Checking file" },
     { key: "db_check", label: "Preparing workspace" },
-    { key: "extracting", label: "Reading pages" },
+    { key: "extracting", label: "Reading content" },
     { key: "chunking", label: "Organizing passages" },
     { key: "embedding", label: "Indexing content" },
     { key: "storing", label: "Saving to library" },
@@ -186,7 +207,7 @@ export function PdfDropzone({
                 }
             }
         } catch (err) {
-            const message = err instanceof Error ? err.message : "Failed to process PDF";
+            const message = err instanceof Error ? err.message : "Failed to process document";
             setErrorMsg(message);
             setCurrentStage("failed");
         } finally {
@@ -199,7 +220,7 @@ export function PdfDropzone({
 
         const files = Array.from(fileList);
         for (const file of files) {
-            const validationError = validatePdfFile(file);
+            const validationError = validateDocumentFile(file);
             if (validationError) {
                 setErrorMsg(validationError);
                 return;
@@ -217,15 +238,21 @@ export function PdfDropzone({
 
         if (isUploading) return;
 
+        const allowedTypes = new Set([
+            "",
+            "application/pdf",
+            "application/x-pdf",
+            "text/markdown",
+            "text/x-markdown",
+            "text/plain",
+            "application/octet-stream",
+        ]);
         const items = Array.from(e.dataTransfer.items ?? []);
-        const hasNonPdfItem = items.some(
-            (item) =>
-                item.kind === "file" &&
-                item.type !== "" &&
-                item.type !== "application/pdf"
+        const hasUnsupportedItem = items.some(
+            (item) => item.kind === "file" && !allowedTypes.has(item.type)
         );
 
-        setDragState(hasNonPdfItem ? "invalid" : "valid");
+        setDragState(hasUnsupportedItem ? "invalid" : "valid");
     };
 
     const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
@@ -278,7 +305,7 @@ export function PdfDropzone({
                 <input
                     ref={inputRef}
                     type="file"
-                    accept="application/pdf,.pdf"
+                    accept="application/pdf,.pdf,text/markdown,text/plain,.md,.markdown"
                     multiple
                     disabled={isUploading}
                     className="hidden"
@@ -291,7 +318,7 @@ export function PdfDropzone({
                 {dragState === "invalid" ? (
                     <div className="min-w-0">
                         <p className="text-xs font-medium text-rose-300">
-                            Only PDF files are accepted
+                            Only PDF &amp; Markdown files are accepted
                         </p>
                         <p className="mt-1 text-[11px] text-rose-300/70">
                             Other file types will be rejected
@@ -309,7 +336,7 @@ export function PdfDropzone({
                 ) : (
                     <div>
                         <p className="font-serif text-[16px] text-zinc-100">
-                            Drop a PDF here, or{" "}
+                            Drop a file here, or{" "}
                             <span
                                 className={[
                                     "italic underline underline-offset-3 transition-colors",
@@ -325,7 +352,7 @@ export function PdfDropzone({
                                 themeStyles.sublabel,
                             ].join(" ")}
                         >
-                            PDF files only
+                            PDF &amp; Markdown (.pdf, .md)
                         </p>
                     </div>
                 )}

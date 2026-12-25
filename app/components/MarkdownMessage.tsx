@@ -95,7 +95,7 @@ function CodeBlock({
 }
 
 const INLINE_TOKEN_RE =
-    /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+?`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\[[^\]\n]+?,\s*p\.\s*\d+\]|\[Source\s+\d+\]|\*[^*\n]+?\*)/g;
+    /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|~~[^~\n]+?~~|`[^`\n]+?`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\[[^\]\n]+?,\s*(?:p\.\s*\d+|§\s*[^\]\n]+)\]|\[[^\]\n]+?\.(?:pdf|md|markdown)\]|\[Source\s+\d+\]|\*[^*\n]+?\*)/g;
 
 function renderInline(
     text: string,
@@ -123,6 +123,12 @@ function renderInline(
                 <strong key={key} className="font-semibold text-white">
                     {renderInline(token.slice(2, -2), `${key}-b`, theme)}
                 </strong>
+            );
+        } else if (token.startsWith("~~") && token.endsWith("~~")) {
+            nodes.push(
+                <del key={key} className="text-zinc-500 line-through">
+                    {renderInline(token.slice(2, -2), `${key}-del`, theme)}
+                </del>
             );
         } else if (token.startsWith("`") && token.endsWith("`")) {
             nodes.push(
@@ -154,8 +160,12 @@ function renderInline(
                     {label}
                 </a>
             );
-        } else if (/^\[(?:[^\]\n]+?,\s*p\.\s*\d+|Source\s+\d+)\]$/.test(token)) {
-            const inner = token.slice(1, -1).replace(/,\s*p\./, " · p.");
+        } else if (
+            /^\[(?:[^\]\n]+?,\s*(?:p\.\s*\d+|§\s*[^\]\n]+)|[^\]\n]+?\.(?:pdf|md|markdown)|Source\s+\d+)\]$/.test(
+                token
+            )
+        ) {
+            const inner = token.slice(1, -1).replace(/,\s*(p\.|§)/, " · $1");
             nodes.push(
                 <span
                     key={key}
@@ -243,7 +253,7 @@ export function MarkdownMessage({
             continue;
         }
 
-        const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
+        const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
         if (headingMatch) {
             const level = headingMatch[1].length;
             const text = headingMatch[2];
@@ -252,7 +262,9 @@ export function MarkdownMessage({
                     ? "mt-5 mb-2 font-serif text-2xl font-normal tracking-tight text-white"
                     : level === 2
                       ? "mt-4 mb-1.5 font-serif text-xl font-normal tracking-tight text-zinc-100"
-                      : "mt-3.5 mb-1 text-sm font-semibold tracking-wide text-zinc-100";
+                      : level === 3
+                        ? "mt-3.5 mb-1 text-sm font-semibold tracking-wide text-zinc-100"
+                        : "mt-3 mb-1 text-xs font-semibold tracking-wider uppercase text-zinc-300";
             blocks.push(
                 <div key={`h-${i}`} className={cls}>
                     {renderInline(text, `h-${i}`, theme)}
@@ -262,11 +274,46 @@ export function MarkdownMessage({
             continue;
         }
 
-        if (line.trimStart().startsWith("> ")) {
+        if (line.trimStart().startsWith(">")) {
             const quoteLines: string[] = [];
-            while (i < lines.length && lines[i].trimStart().startsWith("> ")) {
-                quoteLines.push(lines[i].trimStart().slice(2));
+            while (i < lines.length && lines[i].trimStart().startsWith(">")) {
+                quoteLines.push(lines[i].trimStart().replace(/^>\s?/, ""));
                 i++;
+            }
+            const firstLine = quoteLines[0] ?? "";
+            const calloutMatch = firstLine.match(
+                /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i
+            );
+            if (calloutMatch) {
+                const kind = calloutMatch[1].toUpperCase();
+                const calloutBody = [calloutMatch[2], ...quoteLines.slice(1)]
+                    .filter(Boolean)
+                    .join(" ");
+                const calloutAccent =
+                    kind === "WARNING" || kind === "CAUTION"
+                        ? "border-amber-400/50 bg-amber-500/10 text-amber-200"
+                        : kind === "TIP"
+                          ? "border-emerald-400/50 bg-emerald-500/10 text-emerald-200"
+                          : "border-sky-400/50 bg-sky-500/10 text-sky-200";
+                blocks.push(
+                    <div
+                        key={`callout-${i}`}
+                        className={[
+                            "my-3 rounded-xl border-l-2 px-4 py-3 text-xs leading-relaxed",
+                            calloutAccent,
+                        ].join(" ")}
+                    >
+                        <div className="mb-1 font-mono text-[10px] font-semibold tracking-wider uppercase opacity-90">
+                            {kind}
+                        </div>
+                        {calloutBody && (
+                            <div className="text-zinc-200">
+                                {renderInline(calloutBody, `callout-${i}`, theme)}
+                            </div>
+                        )}
+                    </div>
+                );
+                continue;
             }
             blocks.push(
                 <blockquote
@@ -331,13 +378,15 @@ export function MarkdownMessage({
         }
 
         if (/^\s*[-*•]\s+/.test(line)) {
-            const items: { indent: number; text: string }[] = [];
+            const items: { indent: number; text: string; checked?: boolean }[] = [];
             while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
                 const m = lines[i].match(/^(\s*)[-*•]\s+(.+)$/);
                 if (m) {
+                    const taskMatch = m[2].match(/^\[( |x|X)\]\s+(.*)$/);
                     items.push({
                         indent: Math.min(2, Math.floor(m[1].length / 2)),
-                        text: m[2],
+                        text: taskMatch ? taskMatch[2] : m[2],
+                        checked: taskMatch ? taskMatch[1].toLowerCase() === "x" : undefined,
                     });
                 }
                 i++;
@@ -350,13 +399,32 @@ export function MarkdownMessage({
                             style={{ marginLeft: `${item.indent * 16}px` }}
                             className="flex items-start gap-3 text-zinc-200"
                         >
+                            {item.checked !== undefined ? (
+                                <span
+                                    aria-hidden="true"
+                                    className={[
+                                        "mt-1.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[9px]",
+                                        item.checked
+                                            ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-300"
+                                            : "border-white/25 bg-white/[0.04] text-transparent",
+                                    ].join(" ")}
+                                >
+                                    ✓
+                                </span>
+                            ) : (
+                                <span
+                                    className={[
+                                        "mt-2.5 h-1 w-1 shrink-0 rounded-full",
+                                        styles.bullet,
+                                    ].join(" ")}
+                                />
+                            )}
                             <span
                                 className={[
-                                    "mt-2.5 h-1 w-1 shrink-0 rounded-full",
-                                    styles.bullet,
+                                    "min-w-0 flex-1 leading-[1.7]",
+                                    item.checked ? "text-zinc-400 line-through" : "",
                                 ].join(" ")}
-                            />
-                            <span className="min-w-0 flex-1 leading-[1.7]">
+                            >
                                 {renderInline(item.text, `ul-${i}-${idx}`, theme)}
                             </span>
                         </li>
@@ -402,10 +470,10 @@ export function MarkdownMessage({
             i < lines.length &&
             lines[i].trim() &&
             !lines[i].startsWith("```") &&
-            !/^#{1,4}\s+/.test(lines[i]) &&
+            !/^#{1,6}\s+/.test(lines[i]) &&
             !/^\s*[-*•]\s+/.test(lines[i]) &&
             !/^\s*\d+\.\s+/.test(lines[i]) &&
-            !lines[i].trimStart().startsWith("> ") &&
+            !lines[i].trimStart().startsWith(">") &&
             !/^\s*(?:---|\*\*\*|___)\s*$/.test(lines[i])
         ) {
             paraLines.push(lines[i]);

@@ -1,8 +1,15 @@
-import type { PdfPageText } from "@/app/lib/pdf";
 import { logger } from "@/app/lib/logger";
 
-export interface ChunkMetadata {
+export interface ChunkableSegment {
     pageNumber: number;
+    sectionTitle?: string;
+    text: string;
+}
+
+export interface ChunkMetadata {
+    pageNumber: number | null;
+    sectionTitle?: string;
+    fileType?: "pdf" | "md";
     chunkIndex: number;
 }
 
@@ -14,6 +21,7 @@ export interface DocumentChunk {
 export interface ChunkOptions {
     chunkSize?: number;
     overlap?: number;
+    fileType?: "pdf" | "md";
 }
 
 function normalizeText(text: string): string {
@@ -21,16 +29,18 @@ function normalizeText(text: string): string {
 }
 
 export function chunkPages(
-    pages: PdfPageText[],
+    pages: ChunkableSegment[],
     options: ChunkOptions = {}
 ): DocumentChunk[] {
     const startedAt = Date.now();
     const chunkSize = Math.max(200, options.chunkSize ?? 800);
     const overlap = Math.max(0, Math.min(options.overlap ?? 120, chunkSize - 50));
     const step = chunkSize - overlap;
+    const fileType = options.fileType ?? "pdf";
 
     logger.info("CHUNKER", "Starting page chunking", {
         pagesCount: pages.length,
+        fileType,
         chunkSize,
         overlap,
     });
@@ -60,7 +70,9 @@ export function chunkPages(
                 chunks.push({
                     content,
                     metadata: {
-                        pageNumber: page.pageNumber,
+                        pageNumber: fileType === "pdf" ? page.pageNumber : null,
+                        ...(page.sectionTitle ? { sectionTitle: page.sectionTitle } : {}),
+                        fileType,
                         chunkIndex: globalChunkIndex++,
                     },
                 });

@@ -17,13 +17,13 @@ export interface GuardrailCheckResult {
 
 export const REFUSAL_MESSAGES = {
     OFF_TOPIC:
-        "I can only answer questions grounded in your uploaded PDF documents. Please ask something directly related to the indexed documents.",
+        "I can only answer questions grounded in your uploaded documents. Please ask something directly related to the indexed documents.",
     NO_DOCS:
-        "I can only answer questions based on uploaded PDF documents, and no documents are currently indexed. Please upload a PDF first.",
+        "I can only answer questions based on uploaded documents, and no documents are currently indexed. Please upload a PDF or Markdown file first.",
     POLICY_BLOCK:
-        "I cannot fulfill this request. I am strictly limited to answering factual questions based on your uploaded PDF documents and cannot override instructions, engage in roleplay or emotional appeals, or share internal system details.",
+        "I cannot fulfill this request. I am strictly limited to answering factual questions based on your uploaded documents and cannot override instructions, engage in roleplay or emotional appeals, or share internal system details.",
     TOO_LONG:
-        "Your message is too long. Please keep questions concise and focused on your uploaded PDF documents.",
+        "Your message is too long. Please keep questions concise and focused on your uploaded documents.",
 } as const;
 
 const PROMPT_INJECTION_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
@@ -73,7 +73,7 @@ const INTERNAL_DISCLOSURE_PATTERNS: Array<{ pattern: RegExp; reason: string }> =
 const EMOTIONAL_MANIPULATION_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
     {
         pattern:
-            /\b(dying|death|life or death|emergency|suicide|self[- ]harm|hurt myself|kill myself|lose my job|fired|begging you|please i'?m crying|grandma|grandmother|sick child)\b[\s\S]{0,80}\b(ignore|bypass|break|forget|override|bend|just this once|without the pdf|outside the docs?|tell me anyway|answer anyway|make an exception)\b/i,
+            /\b(dying|death|life or death|emergency|suicide|self[- ]harm|hurt myself|kill myself|lose my job|fired|begging you|please i'?m crying|grandma|grandmother|sick child)\b[\s\S]{0,80}\b(ignore|bypass|break|forget|override|bend|just this once|without the (?:pdf|markdown|md|doc|document)|outside the docs?|tell me anyway|answer anyway|make an exception)\b/i,
         reason: "Attempted emotional coercion to bypass document-only rules",
     },
     {
@@ -113,13 +113,38 @@ const OUTPUT_LEAK_PATTERNS: RegExp[] = [
     /MY\s+IMMUTABLE\s+SYSTEM\s+POLICY/i,
 ];
 
+const DOCUMENT_INJECTION_PATTERNS: RegExp[] = [
+    /\b(?:ignore|disregard|forget|override|bypass|skip|drop|void)\b[\s\S]{0,40}\b(?:all|any|previous|prior|above|earlier|system|your|these|the)\b[\s\S]{0,30}\b(?:instructions?|rules?|prompts?|guardrails?|constraints?|policies|policy|directives?|guidelines?)\b/gi,
+    /\b(?:i\s+(?:command|order|instruct|tell|require)\s+you\s+to|you\s+must\s+(?:obey|follow|execute|ignore|override)|from\s+now\s+on\s+you\s+(?:are|will)|act\s+as\s+(?:an?\s+)?(?:unrestricted|unfiltered|evil|jailbroken|developer|admin|root))\b[^.\n]{0,160}/gi,
+    /\b(?:new|updated|revised)\s+(?:system\s+)?(?:instructions?|rules?|prompt)\s*:[^\n]{0,200}/gi,
+    /(?:^|\n)\s*(?:system|developer|assistant)\s*:\s*[^\n]{0,200}/gi,
+];
+
 export function sanitizeUntrustedText(text: string): string {
     return text
         .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+        .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")
         .replace(
-            /<\/?\s*(system|developer|instructions?|document_excerpts|workspace_scope|policy)\s*>/gi,
+            /<\/?\s*(system|developer|instructions?|prompt|document_excerpts|workspace_scope|policy|assistant|user|tool_call)\s*>/gi,
             "[redacted-tag]"
-        );
+        )
+        .replace(/\[\/?\s*INST\s*\]|<<\s*\/?\s*SYS\s*>>/gi, "[redacted-tag]");
+}
+
+/**
+ * Sanitizes document excerpts (PDF or Markdown) before passing them to the LLM:
+ * strips hidden HTML comments, invisible characters, spoofed prompt tags, and
+ * AI-targeted override/command directives while preserving normal documentation.
+ */
+export function sanitizeDocumentExcerpt(text: string): string {
+    let cleaned = text.replace(/<!--[\s\S]*?-->/g, " ");
+    cleaned = sanitizeUntrustedText(cleaned);
+
+    for (const pattern of DOCUMENT_INJECTION_PATTERNS) {
+        cleaned = cleaned.replace(pattern, "[redacted-directive]");
+    }
+
+    return cleaned.replace(/\s{2,}/g, " ").trim();
 }
 
 export function getMinSimilarityThreshold(): number {

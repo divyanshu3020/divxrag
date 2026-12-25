@@ -17,6 +17,7 @@ import {
 } from "@/app/components/FantasticBackdrop";
 import { MarkdownMessage } from "@/app/components/MarkdownMessage";
 import { PdfDropzone } from "@/app/components/PdfDropzone";
+import { SpoilerSparkles } from "@/app/components/SpoilerSparkles";
 import type {
     RagSourceCitation,
     RagUIMessage,
@@ -432,6 +433,14 @@ export function RagWorkspace() {
     const [topK, setTopK] = useState<number>(5);
     const [input, setInput] = useState("");
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+    const [authChecked, setAuthChecked] = useState(false);
+    const [isUnlocked, setIsUnlocked] = useState(false);
+    const [authConfigured, setAuthConfigured] = useState(true);
+    const [ownerName, setOwnerName] = useState<string | null>(null);
+    const [isUnlocking, setIsUnlocking] = useState(false);
+    const [authMessages, setAuthMessages] = useState<
+        Array<{ id: string; role: "user" | "assistant"; text: string; spoiler?: boolean }>
+    >([]);
     const theme = useSyncExternalStore<WorkspaceTheme>(
         subscribeWorkspaceTheme,
         getWorkspaceThemeSnapshot,
@@ -563,16 +572,44 @@ export function RagWorkspace() {
                 if (!cancelled) setHealthLoading(false);
             });
 
-        fetch("/api/documents", { cache: "no-store" })
-            .then((res) => {
-                if (!res.ok) throw new Error("Failed to fetch documents");
-                return res.json() as Promise<{ documents?: IndexedDocument[] }>;
-            })
-            .then((data) => {
-                if (!cancelled) setDocuments(data.documents ?? []);
+        fetch("/api/auth/status", { cache: "no-store" })
+            .then(
+                (res) =>
+                    res.json() as Promise<{
+                        configured?: boolean;
+                        authenticated?: boolean;
+                        ownerName?: string | null;
+                    }>
+            )
+            .then((authData) => {
+                if (cancelled) return;
+                const authed = Boolean(authData.authenticated);
+                setAuthConfigured(authData.configured ?? true);
+                setIsUnlocked(authed);
+                setOwnerName(authData.ownerName ?? null);
+                setAuthChecked(true);
+
+                if (authed) {
+                    return fetch("/api/documents", { cache: "no-store" })
+                        .then((res) => {
+                            if (!res.ok) throw new Error("Failed to fetch documents");
+                            return res.json() as Promise<{ documents?: IndexedDocument[] }>;
+                        })
+                        .then((data) => {
+                            if (!cancelled) setDocuments(data.documents ?? []);
+                        })
+                        .catch(() => {
+                            if (!cancelled) setDocuments([]);
+                        });
+                }
+                setDocuments([]);
             })
             .catch(() => {
-                if (!cancelled) setDocuments([]);
+                if (!cancelled) {
+                    setIsUnlocked(false);
+                    setAuthChecked(true);
+                    setDocuments([]);
+                }
             })
             .finally(() => {
                 if (!cancelled) setDocsLoading(false);
@@ -585,7 +622,90 @@ export function RagWorkspace() {
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [messages, status]);
+    }, [messages, authMessages, status]);
+
+    const handleLockWorkspace = async () => {
+        try {
+            await fetch("/api/auth/lock", { method: "POST" });
+        } catch {
+            // Proceed with local lock state even if request fails
+        }
+        setIsUnlocked(false);
+        setDocuments([]);
+        setSelectedDocIds([]);
+        setMessages([]);
+        setAuthMessages([]);
+        setInput("");
+    };
+
+    const submitUnlockAttempt = async (passphrase: string) => {
+        const trimmed = passphrase.trim();
+        if (!trimmed || isUnlocking) return;
+
+        const maskedLength = Math.min(18, Math.max(8, trimmed.length));
+        const userMsgId = `auth-u-${Date.now()}`;
+        setAuthMessages((prev) => [
+            ...prev,
+            {
+                id: userMsgId,
+                role: "user",
+                text: "•".repeat(maskedLength),
+                spoiler: true,
+            },
+        ]);
+        setInput("");
+        setIsUnlocking(true);
+
+        try {
+            const res = await fetch("/api/auth/unlock", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password: trimmed }),
+            });
+            const data = (await res.json().catch(() => null)) as {
+                authenticated?: boolean;
+                ownerName?: string | null;
+                error?: string;
+            } | null;
+
+            if (res.ok && data?.authenticated) {
+                const name = data.ownerName ?? null;
+                setOwnerName(name);
+                setIsUnlocked(true);
+                setAuthMessages((prev) => [
+                    ...prev,
+                    {
+                        id: `auth-a-${Date.now()}`,
+                        role: "assistant",
+                        text: name
+                            ? `Unlocked. Welcome back, ${name}. Your documents are now visible.`
+                            : "Unlocked. Your documents are now visible.",
+                    },
+                ]);
+                await refreshDocuments();
+            } else {
+                setAuthMessages((prev) => [
+                    ...prev,
+                    {
+                        id: `auth-a-${Date.now()}`,
+                        role: "assistant",
+                        text: data?.error ?? "Incorrect passphrase. Workspace remains locked.",
+                    },
+                ]);
+            }
+        } catch {
+            setAuthMessages((prev) => [
+                ...prev,
+                {
+                    id: `auth-a-${Date.now()}`,
+                    role: "assistant",
+                    text: "Unable to verify passphrase right now. Please try again.",
+                },
+            ]);
+        } finally {
+            setIsUnlocking(false);
+        }
+    };
 
     const handleIngestComplete = useCallback(() => {
         void refreshDocuments();
@@ -614,6 +734,11 @@ export function RagWorkspace() {
     };
 
     const submitQuery = async (textToSend: string) => {
+        if (!isUnlocked) {
+            await submitUnlockAttempt(textToSend);
+            return;
+        }
+
         const trimmed = textToSend.trim();
         if (!trimmed || isStreaming) return;
 
@@ -851,7 +976,7 @@ export function RagWorkspace() {
                         )}
                     </div>
 
-                    {/* PDF Dropzone */}
+                    {/* PDF & Markdown Dropzone */}
                     <div className="min-w-0">
                         <p
                             className={[
@@ -861,10 +986,30 @@ export function RagWorkspace() {
                         >
                             Upload
                         </p>
-                        <PdfDropzone
-                            onIngestComplete={handleIngestComplete}
-                            theme={theme}
-                        />
+                        {isUnlocked ? (
+                            <PdfDropzone
+                                onIngestComplete={handleIngestComplete}
+                                theme={theme}
+                            />
+                        ) : (
+                            <div className="relative overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-6 text-center select-none">
+                                <div className="opacity-20 blur-[3px]">
+                                    <p className="font-serif text-[16px] text-zinc-100">
+                                        Drop a file here, or browse
+                                    </p>
+                                    <p className="mt-1 font-mono text-[10px] tracking-widest uppercase text-zinc-500">
+                                        PDF &amp; Markdown (.pdf, .md)
+                                    </p>
+                                </div>
+                                <div className="absolute inset-0 bg-black/35" />
+                                <SpoilerSparkles theme={theme} density="dense" />
+                                <div className="relative z-10 mt-1 flex items-center justify-center">
+                                    <span className="rounded-full bg-black/60 px-2.5 py-0.5 font-mono text-[10px] tracking-wider uppercase text-zinc-300 ring-1 ring-white/15">
+                                        Locked
+                                    </span>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Document List */}
@@ -876,9 +1021,9 @@ export function RagWorkspace() {
                                     styles.sectionLabel,
                                 ].join(" ")}
                             >
-                                Library ({documents.length})
+                                Library ({isUnlocked ? documents.length : "••"})
                             </p>
-                            {selectedDocIds.length > 0 && (
+                            {isUnlocked && selectedDocIds.length > 0 && (
                                 <button
                                     type="button"
                                     onClick={() => setSelectedDocIds([])}
@@ -889,7 +1034,34 @@ export function RagWorkspace() {
                             )}
                         </div>
 
-                        {docsLoading ? (
+                        {!isUnlocked ? (
+                            <div className="relative overflow-hidden rounded-xl bg-white/[0.02] p-2.5 ring-1 ring-white/[0.06] select-none">
+                                <div className="space-y-2 opacity-30 blur-[3px]">
+                                    {["••••••••••••.pdf", "•••••••••.md", "••••••••••••••.pdf"].map(
+                                        (mask, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="rounded-lg bg-white/[0.04] px-3 py-2"
+                                            >
+                                                <p className="font-mono text-xs text-zinc-300">
+                                                    {mask}
+                                                </p>
+                                                <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                                                    •• pages · •• passages
+                                                </p>
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+                                <div className="absolute inset-0 bg-black/35" />
+                                <SpoilerSparkles theme={theme} density="dense" />
+                                <div className="relative z-10 mt-2 text-center">
+                                    <span className="inline-block rounded-full bg-black/65 px-2.5 py-1 font-mono text-[10px] text-zinc-300 ring-1 ring-white/15">
+                                        Enter passphrase in chat to reveal
+                                    </span>
+                                </div>
+                            </div>
+                        ) : docsLoading ? (
                             <p className="py-2 text-xs text-zinc-500">Loading library...</p>
                         ) : documents.length === 0 ? (
                             <p className="py-2 text-xs leading-relaxed text-zinc-500">
@@ -1039,7 +1211,21 @@ export function RagWorkspace() {
                             theme={theme}
                         />
 
-                        {messages.length > 0 && (
+                        {isUnlocked && (
+                            <button
+                                type="button"
+                                onClick={() => void handleLockWorkspace()}
+                                title={ownerName ? `Lock ${ownerName}'s workspace` : "Lock workspace"}
+                                className={[
+                                    "rounded-xl px-2.5 py-1.5 text-xs transition-colors sm:px-3",
+                                    styles.newChatBtn,
+                                ].join(" ")}
+                            >
+                                Lock
+                            </button>
+                        )}
+
+                        {isUnlocked && messages.length > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setMessages([])}
@@ -1058,7 +1244,60 @@ export function RagWorkspace() {
                 {/* Messages */}
                 <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-10 sm:py-8">
                     <div className="mx-auto max-w-2xl space-y-6 sm:space-y-8">
-                        {messages.length === 0 ? (
+                        {!authChecked ? (
+                            <div className="pt-8 text-xs text-zinc-500">
+                                Checking workspace lock...
+                            </div>
+                        ) : !isUnlocked ? (
+                            <div className="space-y-6">
+                                <div className="pt-6 sm:pt-12">
+                                    <h2 className="font-serif text-3xl font-normal tracking-tight text-white sm:text-4xl">
+                                        Workspace{" "}
+                                        <span className={styles.heroAccent}>locked</span>.
+                                    </h2>
+                                    <p
+                                        className={[
+                                            "mt-3 max-w-lg text-sm leading-relaxed",
+                                            styles.heroLead,
+                                        ].join(" ")}
+                                    >
+                                        {authConfigured
+                                            ? "Enter your passphrase in the prompt box below to reveal your documents and unlock chat."
+                                            : "Server passphrase (AUTH_PASSWORD) is not configured yet."}
+                                    </p>
+                                </div>
+
+                                {authMessages.map((msg) =>
+                                    msg.role === "user" ? (
+                                        <div key={msg.id} className="flex justify-end">
+                                            <div
+                                                className={[
+                                                    "relative max-w-[88%] overflow-hidden rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed text-white select-none sm:max-w-[82%]",
+                                                    styles.userBubble,
+                                                ].join(" ")}
+                                            >
+                                                <p className="font-mono tracking-widest opacity-20 blur-[2px]">
+                                                    {msg.text}
+                                                </p>
+                                                {msg.spoiler && (
+                                                    <>
+                                                        <div className="absolute inset-0 bg-black/25" />
+                                                        <SpoilerSparkles
+                                                            theme={theme}
+                                                            density="dense"
+                                                        />
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div key={msg.id} className="text-sm text-rose-300">
+                                            {msg.text}
+                                        </div>
+                                    )
+                                )}
+                            </div>
+                        ) : messages.length === 0 ? (
                             <div className="py-8 sm:py-16">
                                 {isCollab && (
                                     <div key={`hero-${theme}`} className="mb-3 inline-flex flex-col">
@@ -1234,10 +1473,18 @@ export function RagWorkspace() {
                                     void submitQuery(input);
                                 }
                             }}
+                            style={
+                                !isUnlocked
+                                    ? ({ WebkitTextSecurity: "disc" } as React.CSSProperties)
+                                    : undefined
+                            }
+                            autoComplete={!isUnlocked ? "current-password" : "off"}
                             placeholder={
-                                documents.length === 0
-                                    ? "Upload a PDF or Markdown file first, then ask a question..."
-                                    : "Ask a question..."
+                                !isUnlocked
+                                    ? "Enter passphrase to unlock..."
+                                    : documents.length === 0
+                                      ? "Upload a PDF or Markdown file first, then ask a question..."
+                                      : "Ask a question..."
                             }
                             className="max-h-36 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:text-sm"
                         />
@@ -1253,13 +1500,13 @@ export function RagWorkspace() {
                         ) : (
                             <button
                                 type="submit"
-                                disabled={!input.trim()}
+                                disabled={!input.trim() || isUnlocking}
                                 className={[
                                     "h-9 shrink-0 rounded-xl px-4 text-xs font-semibold transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-30",
                                     styles.sendBtn,
                                 ].join(" ")}
                             >
-                                Send
+                                {!isUnlocked ? (isUnlocking ? "Checking..." : "Unlock") : "Send"}
                             </button>
                         )}
                     </form>

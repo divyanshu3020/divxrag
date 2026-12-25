@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isRequestAuthenticated } from "@/app/lib/auth";
 import { extractPdfPages } from "@/app/lib/pdf";
 import { extractMarkdownSections } from "@/app/lib/markdown";
 import { chunkPages, type ChunkableSegment } from "@/app/lib/chunker";
@@ -238,6 +239,10 @@ async function runIngestionPipeline(
 }
 
 export async function POST(request: NextRequest) {
+    if (!(await isRequestAuthenticated(request))) {
+        return NextResponse.json({ error: "Locked. Passphrase required." }, { status: 401 });
+    }
+
     const wantsStream =
         request.nextUrl.searchParams.get("stream") === "1" ||
         request.headers.get("accept")?.includes("application/x-ndjson");

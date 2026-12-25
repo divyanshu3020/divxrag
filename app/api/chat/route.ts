@@ -15,6 +15,7 @@ import {
     sleep,
 } from "@/app/lib/ai-models";
 import { embedQuery } from "@/app/lib/embedding";
+import { isRequestAuthenticated } from "@/app/lib/auth";
 import {
     getMinSimilarityThreshold,
     hasOutputPolicyLeak,
@@ -180,6 +181,13 @@ function formatErrorMessage(error: unknown): string {
 
 export async function POST(req: Request) {
     const requestStart = Date.now();
+
+    if (!(await isRequestAuthenticated(req))) {
+        return new Response(JSON.stringify({ error: "Locked. Passphrase required." }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+        });
+    }
 
     try {
         const body = (await req.json()) as ChatRequestBody;

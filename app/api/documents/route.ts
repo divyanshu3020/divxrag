@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connection } from "next/server";
+import { isRequestAuthenticated } from "@/app/lib/auth";
 import { deleteDocument, listDocuments } from "@/app/lib/vector-store";
 import { logger } from "@/app/lib/logger";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
     await connection();
+    if (!(await isRequestAuthenticated(request))) {
+        return NextResponse.json({ error: "Locked. Passphrase required." }, { status: 401 });
+    }
     try {
         logger.info("DOCUMENTS", "GET /api/documents requested");
         const documents = await listDocuments();
@@ -17,6 +21,9 @@ export async function GET() {
 }
 
 export async function DELETE(request: NextRequest) {
+    if (!(await isRequestAuthenticated(request))) {
+        return NextResponse.json({ error: "Locked. Passphrase required." }, { status: 401 });
+    }
     try {
         const id = request.nextUrl.searchParams.get("id");
         if (!id) {

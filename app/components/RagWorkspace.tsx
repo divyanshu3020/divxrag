@@ -450,6 +450,7 @@ export function RagWorkspace() {
 
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
     const ignitionTimerRef = useRef<number | null>(null);
+    const authMsgSeqRef = useRef(0);
 
     useEffect(() => {
         if (theme === "default") {
@@ -643,7 +644,7 @@ export function RagWorkspace() {
         if (!trimmed || isUnlocking) return;
 
         const maskedLength = Math.min(18, Math.max(8, trimmed.length));
-        const userMsgId = `auth-u-${Date.now()}`;
+        const userMsgId = `auth-u-${++authMsgSeqRef.current}`;
         setAuthMessages((prev) => [
             ...prev,
             {
@@ -675,7 +676,7 @@ export function RagWorkspace() {
                 setAuthMessages((prev) => [
                     ...prev,
                     {
-                        id: `auth-a-${Date.now()}`,
+                        id: `auth-a-${++authMsgSeqRef.current}`,
                         role: "assistant",
                         text: name
                             ? `Unlocked. Welcome back, ${name}. Your documents are now visible.`
@@ -687,7 +688,7 @@ export function RagWorkspace() {
                 setAuthMessages((prev) => [
                     ...prev,
                     {
-                        id: `auth-a-${Date.now()}`,
+                        id: `auth-a-${++authMsgSeqRef.current}`,
                         role: "assistant",
                         text: data?.error ?? "Incorrect passphrase. Workspace remains locked.",
                     },
@@ -697,7 +698,7 @@ export function RagWorkspace() {
             setAuthMessages((prev) => [
                 ...prev,
                 {
-                    id: `auth-a-${Date.now()}`,
+                    id: `auth-a-${++authMsgSeqRef.current}`,
                     role: "assistant",
                     text: "Unable to verify passphrase right now. Please try again.",
                 },

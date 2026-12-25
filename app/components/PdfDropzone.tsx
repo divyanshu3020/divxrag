@@ -165,6 +165,39 @@ export function PdfDropzone({
             const decoder = new TextDecoder();
             let buffer = "";
 
+            const processNdjsonLine = (rawLine: string) => {
+                const trimmed = rawLine.trim();
+                if (!trimmed) return;
+
+                const event = JSON.parse(trimmed) as {
+                    type: "progress" | "complete" | "error";
+                    stage: string;
+                    message: string;
+                    detail?: IngestCompleteData;
+                    timestamp: string;
+                };
+
+                setCurrentStage(event.stage);
+                setLogs((prev) => [
+                    ...prev,
+                    {
+                        stage: event.stage,
+                        message: event.message,
+                        timestamp: event.timestamp,
+                        type: event.type,
+                    },
+                ]);
+
+                if (event.type === "error") {
+                    throw new Error(event.message);
+                }
+
+                if (event.type === "complete" && event.detail) {
+                    setLastSuccess(event.detail);
+                    onIngestComplete(event.detail);
+                }
+            };
+
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
@@ -174,37 +207,12 @@ export function PdfDropzone({
                 buffer = lines.pop() ?? "";
 
                 for (const line of lines) {
-                    const trimmed = line.trim();
-                    if (!trimmed) continue;
-
-                    const event = JSON.parse(trimmed) as {
-                        type: "progress" | "complete" | "error";
-                        stage: string;
-                        message: string;
-                        detail?: IngestCompleteData;
-                        timestamp: string;
-                    };
-
-                    setCurrentStage(event.stage);
-                    setLogs((prev) => [
-                        ...prev,
-                        {
-                            stage: event.stage,
-                            message: event.message,
-                            timestamp: event.timestamp,
-                            type: event.type,
-                        },
-                    ]);
-
-                    if (event.type === "error") {
-                        throw new Error(event.message);
-                    }
-
-                    if (event.type === "complete" && event.detail) {
-                        setLastSuccess(event.detail);
-                        onIngestComplete(event.detail);
-                    }
+                    processNdjsonLine(line);
                 }
+            }
+
+            if (buffer.trim()) {
+                processNdjsonLine(buffer);
             }
         } catch (err) {
             const message = err instanceof Error ? err.message : "Failed to process document";

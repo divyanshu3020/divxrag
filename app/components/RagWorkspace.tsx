@@ -16,7 +16,7 @@ import {
     FourEmblemIcon,
 } from "@/app/components/FantasticBackdrop";
 import { MarkdownMessage } from "@/app/components/MarkdownMessage";
-import { PdfDropzone } from "@/app/components/PdfDropzone";
+import { PdfDropzone, type IngestCompleteData } from "@/app/components/PdfDropzone";
 import { SpoilerSparkles } from "@/app/components/SpoilerSparkles";
 import type {
     RagSourceCitation,
@@ -535,17 +535,35 @@ export function RagWorkspace() {
         }
     }, []);
 
-    const refreshDocuments = useCallback(async () => {
-        setDocsLoading(true);
+    const refreshDocuments = useCallback(async (options?: { silent?: boolean }) => {
+        if (!options?.silent) {
+            setDocsLoading(true);
+        }
         try {
             const res = await fetch("/api/documents", { cache: "no-store" });
+            if (res.status === 401) {
+                setIsUnlocked(false);
+                setDocuments([]);
+                return;
+            }
             if (!res.ok) throw new Error("Failed to fetch documents");
             const data = (await res.json()) as { documents?: IndexedDocument[] };
-            setDocuments(data.documents ?? []);
+            setDocuments((prev) => {
+                const fetched = data.documents ?? [];
+                // Preserve any freshly uploaded doc if DB read lags behind write
+                if (fetched.length === 0 && prev.length > 0 && options?.silent) {
+                    return prev;
+                }
+                return fetched;
+            });
         } catch {
-            setDocuments([]);
+            if (!options?.silent) {
+                setDocuments((prev) => prev);
+            }
         } finally {
-            setDocsLoading(false);
+            if (!options?.silent) {
+                setDocsLoading(false);
+            }
         }
     }, []);
 
@@ -755,10 +773,34 @@ export function RagWorkspace() {
         }
     };
 
-    const handleIngestComplete = useCallback(() => {
-        void refreshDocuments();
-        void refreshHealth();
-    }, [refreshDocuments, refreshHealth]);
+    const handleIngestComplete = useCallback(
+        (result: IngestCompleteData) => {
+            setDocuments((prev) => {
+                const nextDoc: IndexedDocument = {
+                    id: result.documentId,
+                    fileName: result.fileName,
+                    totalPages: result.totalPages,
+                    chunksCount: result.chunksCount,
+                    createdAt: new Date().toISOString(),
+                };
+                const filtered = prev.filter((d) => d.id !== result.documentId);
+                return [nextDoc, ...filtered];
+            });
+            setDocsLoading(false);
+            setDbHealth((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          documentsCount: prev.documentsCount + 1,
+                          chunksCount: prev.chunksCount + result.chunksCount,
+                      }
+                    : prev
+            );
+            void refreshDocuments({ silent: true });
+            void refreshHealth();
+        },
+        [refreshDocuments, refreshHealth]
+    );
 
     const handleDeleteDocument = async (id: string) => {
         try {
@@ -767,8 +809,9 @@ export function RagWorkspace() {
             });
             if (res.ok) {
                 setSelectedDocIds((prev) => prev.filter((docId) => docId !== id));
-                await refreshDocuments();
-                await refreshHealth();
+                setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+                void refreshDocuments({ silent: true });
+                void refreshHealth();
             }
         } catch {
             // Keep UI responsive

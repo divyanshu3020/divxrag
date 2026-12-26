@@ -17,6 +17,7 @@ import {
     FourEmblemIcon,
 } from "@/app/components/FantasticBackdrop";
 import { MarkdownMessage } from "@/app/components/MarkdownMessage";
+import { loadMermaid } from "@/app/components/MermaidDiagram";
 import type { IngestCompleteData } from "@/app/components/PdfDropzone";
 import { SourcesPanel } from "@/app/components/SourcesPanel";
 import { SpoilerSparkles } from "@/app/components/SpoilerSparkles";
@@ -154,6 +155,13 @@ export function RagWorkspace() {
     const authMsgSeqRef = useRef(0);
     const docsFetchSeqRef = useRef(0);
     const deletingIdsRef = useRef<Set<string>>(new Set());
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            void loadMermaid().catch(() => {});
+        }, 1500);
+        return () => window.clearTimeout(timer);
+    }, []);
 
     useEffect(() => {
         if (theme === "default") {

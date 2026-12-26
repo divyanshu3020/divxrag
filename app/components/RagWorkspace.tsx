@@ -63,6 +63,64 @@ function getMessageText(message: RagUIMessage): string {
         .join("");
 }
 
+const THINKING_PHRASES = [
+    "Sifting through passages",
+    "Cross-referencing sections",
+    "Connecting the dots",
+    "Synthesizing grounded answer",
+] as const;
+
+function ThinkingCue({
+    theme,
+    thinkingClass,
+}: {
+    theme: WorkspaceTheme;
+    thinkingClass: string;
+}) {
+    const [idx, setIdx] = useState(0);
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            setIdx((prev) => (prev + 1) % THINKING_PHRASES.length);
+        }, 1900);
+        return () => window.clearInterval(timer);
+    }, []);
+
+    const dotColor =
+        theme === "doomsday"
+            ? "bg-emerald-400"
+            : theme === "fantastic"
+              ? "bg-sky-400"
+              : "bg-zinc-300";
+
+    return (
+        <div className="flex items-center gap-2.5 py-1">
+            <span className="relative flex h-2 w-2 shrink-0">
+                <span
+                    className={[
+                        "absolute inline-flex h-full w-full animate-ping rounded-full opacity-75",
+                        dotColor,
+                    ].join(" ")}
+                />
+                <span
+                    className={[
+                        "relative inline-flex h-2 w-2 rounded-full",
+                        dotColor,
+                    ].join(" ")}
+                />
+            </span>
+            <p
+                className={[
+                    "animate-pulse font-serif text-base italic transition-opacity duration-300",
+                    thinkingClass,
+                ].join(" ")}
+            >
+                {THINKING_PHRASES[idx]}...
+            </p>
+        </div>
+    );
+}
+
 export function RagWorkspace() {
     const [dbHealth, setDbHealth] = useState<DbHealthResponse | null>(null);
     const [healthLoading, setHealthLoading] = useState(true);
@@ -865,11 +923,12 @@ export function RagWorkspace() {
                             })
                         )}
 
-                        {status === "submitted" && (
-                            <p className={["font-serif text-base italic", styles.thinking].join(" ")}>
-                                Reading through your documents...
-                            </p>
-                        )}
+                        {isStreaming &&
+                            (!messages.length ||
+                                messages[messages.length - 1]?.role !== "assistant" ||
+                                !getMessageText(messages[messages.length - 1]).trim()) && (
+                                <ThinkingCue theme={theme} thinkingClass={styles.thinking} />
+                            )}
 
                         {error && (
                             <div className="rounded-xl bg-rose-500/10 px-4 py-3 text-xs text-rose-200">

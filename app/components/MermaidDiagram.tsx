@@ -5,6 +5,7 @@ import type { WorkspaceTheme } from "@/app/lib/rag-types";
 
 interface MermaidApi {
     initialize: (config: Record<string, unknown>) => void;
+    parse: (text: string, parseOptions?: { suppressErrors?: boolean }) => Promise<boolean>;
     render: (id: string, text: string) => Promise<{ svg: string }>;
 }
 
@@ -74,30 +75,47 @@ export function MermaidDiagram({
         const trimmed = code.trim();
         if (!trimmed) return;
 
-        loadMermaid()
-            .then(async (mermaid) => {
-                if (cancelled) return;
-                mermaid.initialize({
-                    startOnLoad: false,
-                    securityLevel: "strict",
-                    theme: "base",
-                    themeVariables: MERMAID_THEMES[theme],
+        const timer = window.setTimeout(() => {
+            const renderId = `mmd-${rawId}-${Date.now()}`;
+            loadMermaid()
+                .then(async (mermaid) => {
+                    if (cancelled) return;
+                    mermaid.initialize({
+                        startOnLoad: false,
+                        securityLevel: "strict",
+                        suppressErrorRendering: true,
+                        theme: "base",
+                        themeVariables: MERMAID_THEMES[theme],
+                    });
+
+                    const isValid = await mermaid
+                        .parse(trimmed, { suppressErrors: true })
+                        .catch(() => false);
+                    if (!isValid || cancelled) {
+                        if (!cancelled) setFailed(true);
+                        return;
+                    }
+
+                    const result = await mermaid.render(renderId, trimmed);
+                    if (!cancelled) {
+                        setSvg(result.svg);
+                        setFailed(false);
+                    }
+                })
+                .catch(() => {
+                    if (!cancelled) {
+                        setFailed(true);
+                    }
+                })
+                .finally(() => {
+                    document.getElementById(renderId)?.remove();
+                    document.getElementById(`d${renderId}`)?.remove();
                 });
-                const renderId = `mmd-${rawId}-${Date.now()}`;
-                const result = await mermaid.render(renderId, trimmed);
-                if (!cancelled) {
-                    setSvg(result.svg);
-                    setFailed(false);
-                }
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    setFailed(true);
-                }
-            });
+        }, 160);
 
         return () => {
             cancelled = true;
+            window.clearTimeout(timer);
         };
     }, [code, theme, rawId]);
 

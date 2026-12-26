@@ -281,8 +281,12 @@ export function RagWorkspace() {
     useEffect(() => {
         const el = textareaRef.current;
         if (!el) return;
+        if (!input) {
+            el.style.height = "";
+            return;
+        }
         el.style.height = "auto";
-        el.style.height = `${Math.min(el.scrollHeight, 192)}px`;
+        el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
     }, [input]);
 
     useEffect(() => {
@@ -879,6 +883,22 @@ export function RagWorkspace() {
 
                 {/* Composer */}
                 <div className="shrink-0 px-3.5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-10 sm:pb-5">
+                    {isUnlocked && input.length >= MAX_USER_QUERY_CHARS * 0.85 && (
+                        <div className="mx-auto mb-1.5 flex max-w-2xl justify-end px-1">
+                            <span
+                                className={[
+                                    "rounded-full px-2 py-0.5 font-mono text-[10px] ring-1",
+                                    input.length >= MAX_USER_QUERY_CHARS
+                                        ? "bg-amber-500/15 text-amber-200 ring-amber-400/30"
+                                        : "bg-white/[0.04] text-zinc-400 ring-white/10",
+                                ].join(" ")}
+                            >
+                                {input.length >= MAX_USER_QUERY_CHARS
+                                    ? `Limit reached (${(MAX_USER_QUERY_CHARS / 1000).toFixed(0)}k max)`
+                                    : `${(input.length / 1000).toFixed(1)}k / ${(MAX_USER_QUERY_CHARS / 1000).toFixed(0)}k`}
+                            </span>
+                        </div>
+                    )}
                     <form
                         onSubmit={handleFormSubmit}
                         className={[
@@ -918,21 +938,8 @@ export function RagWorkspace() {
                                       ? "Upload a PDF or Markdown file first, then ask a question..."
                                       : "Ask a question..."
                             }
-                            className="max-h-48 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:text-sm"
+                            className="max-h-36 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:text-sm"
                         />
-
-                        {isUnlocked && input.length > MAX_USER_QUERY_CHARS * 0.8 && (
-                            <span
-                                className={[
-                                    "shrink-0 font-mono text-[10.5px]",
-                                    input.length >= MAX_USER_QUERY_CHARS
-                                        ? "text-amber-300"
-                                        : "text-zinc-400",
-                                ].join(" ")}
-                            >
-                                {input.length.toLocaleString()}/{MAX_USER_QUERY_CHARS.toLocaleString()}
-                            </span>
-                        )}
 
                         {isStreaming ? (
                             <button

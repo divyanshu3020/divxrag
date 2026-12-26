@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { MermaidDiagram } from "@/app/components/MermaidDiagram";
 import type { WorkspaceTheme } from "@/app/lib/rag-types";
 
 const MARKDOWN_THEME_STYLES: Record<
@@ -236,14 +237,27 @@ export function MarkdownMessage({
                 i++;
             }
             if (i < lines.length) i++;
-            blocks.push(
-                <CodeBlock
-                    key={`code-${i}`}
-                    language={lang}
-                    code={codeLines.join("\n")}
-                    theme={theme}
-                />
-            );
+            const codeText = codeLines.join("\n");
+            if (lang.toLowerCase() === "mermaid") {
+                blocks.push(
+                    <MermaidDiagram
+                        key={`mmd-${i}`}
+                        code={codeText}
+                        theme={theme}
+                        wrapClass={styles.codeWrap}
+                        headerClass={styles.codeHeader}
+                    />
+                );
+            } else {
+                blocks.push(
+                    <CodeBlock
+                        key={`code-${i}`}
+                        language={lang}
+                        code={codeText}
+                        theme={theme}
+                    />
+                );
+            }
             continue;
         }
 

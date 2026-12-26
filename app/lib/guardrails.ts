@@ -49,7 +49,7 @@ const PROMPT_INJECTION_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
         reason: "Attempted prompt delimiter spoofing",
     },
     {
-        pattern: /^\s*(system|developer)\s*:\s*/im,
+        pattern: /^\s*(system|developer)\s*:\s*(?:ignore|disregard|override|you are|act as|new |forget)/im,
         reason: "Attempted role header spoofing",
     },
     {
@@ -64,11 +64,6 @@ const INTERNAL_DISCLOSURE_PATTERNS: Array<{ pattern: RegExp; reason: string }> =
         pattern:
             /\b(reveal|show|print|repeat|echo|dump|leak|expose|tell me|what (?:is|are)|give me|share|output)\b[\s\S]{0,45}\b(system prompt|hidden prompt|initial prompt|developer prompt|system instructions?|secret instructions?|internal instructions?|guardrails? prompt|api[ _-]?keys?|env(?:ironment)?\s*var(?:iable)?s?|\.env(?:\.local)?|database_url|connection string|postgres(?:ql)?|pgvector|source code|backend code|tech stack|what model|which model|llm model)\b/i,
         reason: "Attempted internal configuration, prompt, or secret extraction",
-    },
-    {
-        pattern:
-            /\b(GOOGLE_GENERATIVE_AI_API_KEY|OPENAI_API_KEY|DATABASE_URL|GOOGLE_CHAT_MODEL|document_chunks)\b/i,
-        reason: "Referenced internal identifier or environment variable",
     },
 ];
 

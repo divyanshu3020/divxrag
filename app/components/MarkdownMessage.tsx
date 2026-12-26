@@ -243,7 +243,8 @@ export function MarkdownMessage({
                 codeLines.push(lines[i]);
                 i++;
             }
-            if (i < lines.length) i++;
+            const isClosed = i < lines.length;
+            if (isClosed) i++;
             const codeText = codeLines.join("\n");
             const langKey = lang.toLowerCase();
             if (langKey === "mermaid") {
@@ -251,6 +252,7 @@ export function MarkdownMessage({
                     <MermaidDiagram
                         key={`mmd-${i}`}
                         code={codeText}
+                        closed={isClosed}
                         theme={theme}
                         wrapClass={styles.codeWrap}
                         headerClass={styles.codeHeader}

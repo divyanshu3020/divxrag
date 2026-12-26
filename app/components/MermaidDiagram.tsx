@@ -9,16 +9,40 @@ interface MermaidApi {
     render: (id: string, text: string) => Promise<{ svg: string }>;
 }
 
+declare global {
+    interface Window {
+        mermaid?: MermaidApi;
+    }
+}
+
 let mermaidLoader: Promise<MermaidApi> | null = null;
+let lastInitializedTheme: string | null = null;
 
 function loadMermaid(): Promise<MermaidApi> {
+    if (typeof window === "undefined") {
+        return Promise.reject(new Error("Browser only"));
+    }
+    if (window.mermaid) {
+        return Promise.resolve(window.mermaid);
+    }
     if (!mermaidLoader) {
-        const cdnUrl =
-            "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-        const dynamicImport = new Function("u", "return import(u)") as (
-            url: string
-        ) => Promise<{ default: MermaidApi }>;
-        mermaidLoader = dynamicImport(cdnUrl).then((mod) => mod.default);
+        mermaidLoader = new Promise<MermaidApi>((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js";
+            script.async = true;
+            script.onload = () => {
+                if (window.mermaid) {
+                    resolve(window.mermaid);
+                } else {
+                    reject(new Error("Mermaid global not found"));
+                }
+            };
+            script.onerror = () => {
+                mermaidLoader = null;
+                reject(new Error("Failed to load Mermaid script"));
+            };
+            document.head.appendChild(script);
+        });
     }
     return mermaidLoader;
 }
@@ -55,11 +79,13 @@ const MERMAID_THEMES: Record<WorkspaceTheme, Record<string, string>> = {
 
 export function MermaidDiagram({
     code,
+    closed = true,
     theme = "default",
     wrapClass,
     headerClass,
 }: {
     code: string;
+    closed?: boolean;
     theme?: WorkspaceTheme;
     wrapClass: string;
     headerClass: string;
@@ -71,15 +97,16 @@ export function MermaidDiagram({
     const [copied, setCopied] = useState(false);
 
     useEffect(() => {
+        if (!closed) return;
         let cancelled = false;
         const trimmed = code.trim();
         if (!trimmed) return;
 
-        const timer = window.setTimeout(() => {
-            const renderId = `mmd-${rawId}-${Date.now()}`;
-            loadMermaid()
-                .then(async (mermaid) => {
-                    if (cancelled) return;
+        const renderId = `mmd-${rawId}-${Date.now()}`;
+        loadMermaid()
+            .then(async (mermaid) => {
+                if (cancelled) return;
+                if (lastInitializedTheme !== theme) {
                     mermaid.initialize({
                         startOnLoad: false,
                         securityLevel: "strict",
@@ -87,37 +114,37 @@ export function MermaidDiagram({
                         theme: "base",
                         themeVariables: MERMAID_THEMES[theme],
                     });
+                    lastInitializedTheme = theme;
+                }
 
-                    const isValid = await mermaid
-                        .parse(trimmed, { suppressErrors: true })
-                        .catch(() => false);
-                    if (!isValid || cancelled) {
-                        if (!cancelled) setFailed(true);
-                        return;
-                    }
+                const isValid = await mermaid
+                    .parse(trimmed, { suppressErrors: true })
+                    .catch(() => false);
+                if (!isValid || cancelled) {
+                    if (!cancelled) setFailed(true);
+                    return;
+                }
 
-                    const result = await mermaid.render(renderId, trimmed);
-                    if (!cancelled) {
-                        setSvg(result.svg);
-                        setFailed(false);
-                    }
-                })
-                .catch(() => {
-                    if (!cancelled) {
-                        setFailed(true);
-                    }
-                })
-                .finally(() => {
-                    document.getElementById(renderId)?.remove();
-                    document.getElementById(`d${renderId}`)?.remove();
-                });
-        }, 160);
+                const result = await mermaid.render(renderId, trimmed);
+                if (!cancelled) {
+                    setSvg(result.svg);
+                    setFailed(false);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setFailed(true);
+                }
+            })
+            .finally(() => {
+                document.getElementById(renderId)?.remove();
+                document.getElementById(`d${renderId}`)?.remove();
+            });
 
         return () => {
             cancelled = true;
-            window.clearTimeout(timer);
         };
-    }, [code, theme, rawId]);
+    }, [code, closed, theme, rawId]);
 
     const handleCopy = async () => {
         try {
@@ -140,7 +167,7 @@ export function MermaidDiagram({
                 ].join(" ")}
             >
                 <span className="font-mono lowercase tracking-wide">
-                    mermaid{showingDiagram ? " · diagram" : ""}
+                    mermaid{showingDiagram ? " · diagram" : !closed ? " · streaming..." : ""}
                 </span>
                 <div className="flex items-center gap-1.5">
                     {svg && !failed && (

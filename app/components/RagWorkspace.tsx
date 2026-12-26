@@ -10,539 +10,26 @@ import {
 } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { Check, ChevronDown, ChevronUp, Copy, FileText } from "lucide-react";
+import { DepthDropdown } from "@/app/components/DepthDropdown";
 import { DoomsdayBackdrop } from "@/app/components/DoomsdayBackdrop";
 import {
     FantasticBackdrop,
     FourEmblemIcon,
 } from "@/app/components/FantasticBackdrop";
 import { MarkdownMessage } from "@/app/components/MarkdownMessage";
-import { PdfDropzone, type IngestCompleteData } from "@/app/components/PdfDropzone";
+import type { IngestCompleteData } from "@/app/components/PdfDropzone";
+import { SourcesPanel } from "@/app/components/SourcesPanel";
 import { SpoilerSparkles } from "@/app/components/SpoilerSparkles";
+import { UserMessageBubble } from "@/app/components/UserMessageBubble";
+import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
+import {
+    STARTER_PROMPTS,
+    WORKSPACE_THEME_STYLES,
+    type DbHealthResponse,
+    type IndexedDocument,
+} from "@/app/components/workspace-themes";
 import { MAX_USER_QUERY_CHARS } from "@/app/lib/guardrails";
-import type {
-    RagSourceCitation,
-    RagUIMessage,
-    WorkspaceTheme,
-} from "@/app/lib/rag-types";
-
-const WORKSPACE_THEME_STYLES: Record<
-    WorkspaceTheme,
-    {
-        sidebar: string;
-        closeBtn: string;
-        statusCard: string;
-        statusDotGlow: string;
-        statusText: string;
-        refreshBtn: string;
-        statusDivider: string;
-        sectionLabel: string;
-        allBtn: string;
-        docSelected: string;
-        docIdle: string;
-        docMeta: string;
-        header: string;
-        mobileLibBtn: string;
-        scopeMuted: string;
-        scopeValue: string;
-        depthTrigger: string;
-        depthLabelMuted: string;
-        depthNumber: string;
-        depthMenu: string;
-        depthOptionActive: string;
-        depthOptionIdle: string;
-        newChatBtn: string;
-        heroLead: string;
-        heroAccent: string;
-        starterChip: string;
-        emptyHint: string;
-        mobileUploadBtn: string;
-        userBubble: string;
-        sourcesToggle: string;
-        sourcesTime: string;
-        sourceCard: string;
-        sourceTitle: string;
-        sourceMatch: string;
-        thinking: string;
-        composer: string;
-        sendBtn: string;
-    }
-> = {
-    default: {
-        sidebar: "border-white/[0.06] bg-[#090c14]/95 lg:bg-black/25",
-        closeBtn: "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] hover:text-white",
-        statusCard: "bg-white/[0.03]",
-        statusDotGlow: "",
-        statusText: "text-zinc-300",
-        refreshBtn: "text-zinc-500 hover:text-zinc-200",
-        statusDivider: "border-white/[0.06] text-zinc-400",
-        sectionLabel: "text-zinc-500",
-        allBtn: "text-zinc-400 hover:text-white",
-        docSelected: "bg-white/[0.09] text-white",
-        docIdle: "text-zinc-300 hover:bg-white/[0.04]",
-        docMeta: "text-zinc-500",
-        header: "border-white/[0.06]",
-        mobileLibBtn: "bg-white/[0.06] text-zinc-200 hover:bg-white/[0.1]",
-        scopeMuted: "text-zinc-400",
-        scopeValue: "text-zinc-200",
-        depthTrigger: "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
-        depthLabelMuted: "text-zinc-500",
-        depthNumber: "text-zinc-400",
-        depthMenu: "bg-[#0e131e]/95 ring-1 ring-white/[0.08]",
-        depthOptionActive: "bg-white/[0.1] text-white",
-        depthOptionIdle: "text-zinc-300 hover:bg-white/[0.05] hover:text-white",
-        newChatBtn: "bg-white/[0.05] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
-        heroLead: "text-zinc-400",
-        heroAccent: "italic text-zinc-400",
-        starterChip: "bg-white/[0.04] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
-        emptyHint: "text-zinc-500",
-        mobileUploadBtn: "bg-white/[0.07] text-zinc-200 hover:bg-white/[0.12]",
-        userBubble: "bg-white/[0.08] ring-1 ring-white/[0.08]",
-        sourcesToggle: "text-zinc-400 hover:text-zinc-200",
-        sourcesTime: "text-zinc-500",
-        sourceCard: "bg-white/[0.03]",
-        sourceTitle: "text-zinc-200",
-        sourceMatch: "text-zinc-400",
-        thinking: "text-zinc-400",
-        composer: "bg-white/[0.045] focus-within:bg-white/[0.065]",
-        sendBtn: "bg-zinc-100 text-zinc-950 hover:bg-white",
-    },
-    doomsday: {
-        sidebar: "border-emerald-500/20 bg-[#030906]/92 lg:bg-[#030a06]/65",
-        closeBtn: "bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25",
-        statusCard: "bg-emerald-950/35 ring-1 ring-emerald-500/20",
-        statusDotGlow: "shadow-[0_0_10px_rgba(74,222,128,0.95)]",
-        statusText: "text-emerald-100/90",
-        refreshBtn: "text-emerald-400/70 hover:text-emerald-200",
-        statusDivider: "border-emerald-500/20 text-emerald-300/75",
-        sectionLabel: "text-emerald-400/65",
-        allBtn: "text-emerald-300 hover:text-white",
-        docSelected: "bg-emerald-500/18 text-emerald-100 ring-1 ring-emerald-400/35",
-        docIdle: "text-zinc-300 hover:bg-emerald-500/10",
-        docMeta: "text-emerald-400/60",
-        header: "border-emerald-500/18 bg-[#020704]/45 backdrop-blur-md",
-        mobileLibBtn: "bg-emerald-500/15 text-emerald-100 ring-1 ring-emerald-500/25 hover:bg-emerald-500/25",
-        scopeMuted: "text-emerald-400/75",
-        scopeValue: "text-emerald-100",
-        depthTrigger: "bg-emerald-950/60 text-emerald-200 ring-1 ring-emerald-500/25 hover:bg-emerald-900/60 hover:text-white",
-        depthLabelMuted: "text-emerald-400/70",
-        depthNumber: "text-emerald-300",
-        depthMenu: "bg-[#040c08]/95 ring-1 ring-emerald-500/30",
-        depthOptionActive: "bg-emerald-500/20 text-emerald-100",
-        depthOptionIdle: "text-zinc-300 hover:bg-emerald-500/10 hover:text-emerald-100",
-        newChatBtn: "bg-emerald-950/60 text-emerald-200 ring-1 ring-emerald-500/25 hover:bg-emerald-900/60 hover:text-white",
-        heroLead: "text-zinc-300/85",
-        heroAccent: "doom-shimmer-bg bg-gradient-to-r from-emerald-400 via-emerald-200 to-amber-200 bg-clip-text italic text-transparent",
-        starterChip: "bg-[#05120b]/80 text-emerald-100/90 ring-1 ring-emerald-500/25 backdrop-blur-md hover:-translate-y-0.5 hover:bg-emerald-950/90 hover:text-white hover:ring-emerald-400/55 hover:shadow-[0_6px_22px_-6px_rgba(34,197,94,0.5)] active:translate-y-0",
-        emptyHint: "text-emerald-300/70",
-        mobileUploadBtn: "bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/40 hover:bg-emerald-500/30",
-        userBubble: "bg-[#061810]/85 ring-1 ring-emerald-400/25 shadow-[0_8px_24px_-12px_rgba(16,185,129,0.3)]",
-        sourcesToggle: "text-emerald-400/80 hover:text-emerald-200",
-        sourcesTime: "text-emerald-500/70",
-        sourceCard: "bg-[#05110b]/85 ring-1 ring-emerald-500/20",
-        sourceTitle: "text-emerald-100",
-        sourceMatch: "text-emerald-400",
-        thinking: "text-emerald-300/85",
-        composer: "bg-[#040c08]/85 ring-1 ring-emerald-500/25 focus-within:bg-[#05120b]/90 focus-within:ring-emerald-400/55 focus-within:shadow-[0_0_32px_-8px_rgba(16,185,129,0.5)]",
-        sendBtn: "doom-shimmer-bg bg-gradient-to-r from-emerald-400 via-emerald-300 to-amber-200 text-black shadow-[0_0_18px_-4px_rgba(52,211,153,0.65)] hover:brightness-110",
-    },
-    fantastic: {
-        sidebar: "border-sky-400/20 bg-[#030916]/92 lg:bg-[#040b19]/65",
-        closeBtn: "bg-sky-400/15 text-sky-100 hover:bg-sky-400/25",
-        statusCard: "bg-sky-950/35 ring-1 ring-sky-400/20",
-        statusDotGlow: "shadow-[0_0_10px_rgba(56,189,248,0.95)]",
-        statusText: "text-sky-100/90",
-        refreshBtn: "text-sky-300/70 hover:text-sky-100",
-        statusDivider: "border-sky-400/20 text-sky-200/75",
-        sectionLabel: "text-sky-300/65",
-        allBtn: "text-sky-300 hover:text-white",
-        docSelected: "bg-sky-500/18 text-sky-50 ring-1 ring-sky-400/40",
-        docIdle: "text-zinc-300 hover:bg-sky-500/10",
-        docMeta: "text-sky-300/65",
-        header: "border-sky-400/18 bg-[#020712]/45 backdrop-blur-md",
-        mobileLibBtn: "bg-sky-400/15 text-sky-100 ring-1 ring-sky-400/25 hover:bg-sky-400/25",
-        scopeMuted: "text-sky-300/75",
-        scopeValue: "text-sky-50",
-        depthTrigger: "bg-sky-950/60 text-sky-100 ring-1 ring-sky-400/25 hover:bg-sky-900/60 hover:text-white",
-        depthLabelMuted: "text-sky-300/70",
-        depthNumber: "text-amber-200",
-        depthMenu: "bg-[#040b1a]/95 ring-1 ring-sky-400/30",
-        depthOptionActive: "bg-sky-500/20 text-sky-50",
-        depthOptionIdle: "text-zinc-300 hover:bg-sky-500/10 hover:text-sky-100",
-        newChatBtn: "bg-sky-950/60 text-sky-100 ring-1 ring-sky-400/25 hover:bg-sky-900/60 hover:text-white",
-        heroLead: "text-zinc-200/85",
-        heroAccent: "doom-shimmer-bg bg-gradient-to-r from-sky-300 via-cyan-100 to-amber-200 bg-clip-text italic text-transparent",
-        starterChip: "bg-[#051024]/80 text-sky-100/90 ring-1 ring-sky-400/25 backdrop-blur-md hover:-translate-y-0.5 hover:bg-sky-950/90 hover:text-white hover:ring-sky-300/60 hover:shadow-[0_6px_22px_-6px_rgba(56,189,248,0.5)] active:translate-y-0",
-        emptyHint: "text-sky-200/75",
-        mobileUploadBtn: "bg-sky-500/20 text-sky-100 ring-1 ring-sky-300/40 hover:bg-sky-500/30",
-        userBubble: "bg-[#071833]/85 ring-1 ring-sky-400/30 shadow-[0_8px_24px_-12px_rgba(56,189,248,0.35)]",
-        sourcesToggle: "text-sky-300/85 hover:text-sky-100",
-        sourcesTime: "text-sky-400/70",
-        sourceCard: "bg-[#040d1e]/85 ring-1 ring-sky-400/20",
-        sourceTitle: "text-sky-100",
-        sourceMatch: "text-amber-200",
-        thinking: "text-sky-200/85",
-        composer: "bg-[#040b19]/85 ring-1 ring-sky-400/25 focus-within:bg-[#061126]/90 focus-within:ring-sky-300/60 focus-within:shadow-[0_0_32px_-8px_rgba(56,189,248,0.5)]",
-        sendBtn: "doom-shimmer-bg bg-gradient-to-r from-sky-300 via-cyan-100 to-amber-200 text-slate-950 shadow-[0_0_18px_-4px_rgba(56,189,248,0.65)] hover:brightness-110",
-    },
-};
-
-interface DbHealthResponse {
-    connected: boolean;
-    latencyMs: number;
-    tablesReady: boolean;
-    documentsCount: number;
-    chunksCount: number;
-    error?: string;
-}
-
-interface IndexedDocument {
-    id: string;
-    fileName: string;
-    totalPages: number;
-    chunksCount: number;
-    createdAt: string | null;
-}
-
-function getMessageText(message: RagUIMessage): string {
-    return message.parts
-        .filter((part): part is { type: "text"; text: string } => part.type === "text")
-        .map((part) => part.text)
-        .join("");
-}
-
-function SourcesPanel({
-    sources,
-    retrievalDurationMs,
-    theme = "default",
-}: {
-    sources: RagSourceCitation[];
-    retrievalDurationMs?: number;
-    theme?: WorkspaceTheme;
-}) {
-    const [open, setOpen] = useState(false);
-    const styles = WORKSPACE_THEME_STYLES[theme];
-
-    if (!sources || sources.length === 0) return null;
-
-    return (
-        <div className="mt-4">
-            <button
-                type="button"
-                onClick={() => setOpen((prev) => !prev)}
-                className={["text-xs font-medium transition-colors", styles.sourcesToggle].join(" ")}
-            >
-                {open ? "Hide" : "View"} {sources.length} referenced passage
-                {sources.length === 1 ? "" : "s"}
-                {typeof retrievalDurationMs === "number" ? (
-                    <span className={["ml-2 font-mono text-[11px]", styles.sourcesTime].join(" ")}>
-                        {retrievalDurationMs}ms
-                    </span>
-                ) : null}
-            </button>
-
-            {open && (
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                    {sources.map((src, idx) => {
-                        const pct = Math.max(0, Math.min(100, src.similarity * 100));
-                        return (
-                            <div
-                                key={`${src.id}-${idx}`}
-                                className={["min-w-0 rounded-xl p-3.5 text-xs", styles.sourceCard].join(" ")}
-                            >
-                                <div className="mb-2 flex items-center justify-between gap-2">
-                                    <span
-                                        className={["min-w-0 truncate font-medium", styles.sourceTitle].join(" ")}
-                                    >
-                                        {src.fileName}
-                                        {src.pageNumber !== null
-                                            ? ` · p. ${src.pageNumber}`
-                                            : src.sectionTitle
-                                              ? ` · § ${src.sectionTitle}`
-                                              : ""}
-                                    </span>
-                                    <span
-                                        className={["shrink-0 font-mono text-[10.5px]", styles.sourceMatch].join(" ")}
-                                    >
-                                        {pct.toFixed(0)}% match
-                                    </span>
-                                </div>
-                                <p className="line-clamp-4 break-words leading-relaxed text-zinc-400">
-                                    {src.excerpt}
-                                </p>
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
-}
-
-function UserMessageBubble({
-    text,
-    bubbleClass,
-    theme = "default",
-}: {
-    text: string;
-    bubbleClass: string;
-    theme?: WorkspaceTheme;
-}) {
-    const [expanded, setExpanded] = useState(false);
-    const [copied, setCopied] = useState(false);
-    const lineCount = text.split("\n").length;
-    const isLong = text.length > 280 || lineCount > 5;
-
-    const handleCopy = async () => {
-        try {
-            await navigator.clipboard.writeText(text);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-        } catch {
-            // Clipboard may be unavailable in restricted contexts
-        }
-    };
-
-    const accentPill =
-        theme === "doomsday"
-            ? "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/25 hover:bg-emerald-500/25"
-            : theme === "fantastic"
-              ? "bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/25 hover:bg-sky-500/25"
-              : "bg-white/[0.08] text-zinc-200 ring-1 ring-white/[0.12] hover:bg-white/[0.14]";
-
-    const metaLabel =
-        text.length >= 1000
-            ? `${lineCount} lines · ${(text.length / 1000).toFixed(1)}k chars`
-            : `${lineCount} lines · ${text.length} chars`;
-
-    return (
-        <div className="group flex flex-col items-end gap-1.5">
-            <div
-                className={[
-                    "max-w-[88%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed text-white sm:max-w-[82%]",
-                    bubbleClass,
-                ].join(" ")}
-            >
-                <div
-                    style={
-                        isLong && !expanded
-                            ? {
-                                  WebkitMaskImage:
-                                      "linear-gradient(to bottom, #000 48%, transparent 100%)",
-                                  maskImage:
-                                      "linear-gradient(to bottom, #000 48%, transparent 100%)",
-                              }
-                            : undefined
-                    }
-                    className={
-                        isLong && !expanded
-                            ? "max-h-24 overflow-hidden"
-                            : isLong && expanded
-                              ? "max-h-[55vh] overflow-y-auto pr-1"
-                              : ""
-                    }
-                >
-                    <p className="break-words whitespace-pre-wrap">{text}</p>
-                </div>
-
-                {isLong && (
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-zinc-400">
-                            <FileText className="h-3 w-3 opacity-75" />
-                            {metaLabel}
-                        </span>
-
-                        <div className="flex items-center gap-1.5">
-                            <button
-                                type="button"
-                                onClick={() => void handleCopy()}
-                                className={[
-                                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
-                                    accentPill,
-                                ].join(" ")}
-                            >
-                                {copied ? (
-                                    <>
-                                        <Check className="h-3 w-3 text-emerald-300" />
-                                        Copied
-                                    </>
-                                ) : (
-                                    <>
-                                        <Copy className="h-3 w-3" />
-                                        Copy
-                                    </>
-                                )}
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setExpanded((prev) => !prev)}
-                                className={[
-                                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
-                                    accentPill,
-                                ].join(" ")}
-                            >
-                                {expanded ? (
-                                    <>
-                                        <ChevronUp className="h-3 w-3" />
-                                        Collapse
-                                    </>
-                                ) : (
-                                    <>
-                                        <ChevronDown className="h-3 w-3" />
-                                        Expand
-                                    </>
-                                )}
-                            </button>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {!isLong && (
-                <button
-                    type="button"
-                    onClick={() => void handleCopy()}
-                    title="Copy prompt"
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] text-zinc-500 opacity-100 transition-all hover:bg-white/[0.06] hover:text-zinc-200 sm:opacity-0 sm:group-hover:opacity-100"
-                >
-                    {copied ? (
-                        <>
-                            <Check className="h-3 w-3 text-emerald-300" />
-                            Copied
-                        </>
-                    ) : (
-                        <>
-                            <Copy className="h-3 w-3" />
-                            Copy
-                        </>
-                    )}
-                </button>
-            )}
-        </div>
-    );
-}
-
-const DEPTH_OPTIONS = [
-    { value: 3, label: "Focused", detail: "3 passages" },
-    { value: 5, label: "Balanced", detail: "5 passages" },
-    { value: 8, label: "Thorough", detail: "8 passages" },
-] as const;
-
-function DepthDropdown({
-    value,
-    onChange,
-    theme = "default",
-}: {
-    value: number;
-    onChange: (next: number) => void;
-    theme?: WorkspaceTheme;
-}) {
-    const [open, setOpen] = useState(false);
-    const containerRef = useRef<HTMLDivElement | null>(null);
-    const styles = WORKSPACE_THEME_STYLES[theme];
-
-    useEffect(() => {
-        if (!open) return;
-
-        const handlePointerDown = (e: MouseEvent) => {
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(e.target as Node)
-            ) {
-                setOpen(false);
-            }
-        };
-
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setOpen(false);
-        };
-
-        document.addEventListener("mousedown", handlePointerDown);
-        document.addEventListener("keydown", handleKeyDown);
-        return () => {
-            document.removeEventListener("mousedown", handlePointerDown);
-            document.removeEventListener("keydown", handleKeyDown);
-        };
-    }, [open]);
-
-    const current = DEPTH_OPTIONS.find((opt) => opt.value === value) ?? DEPTH_OPTIONS[1];
-
-    return (
-        <div ref={containerRef} className="relative">
-            <button
-                type="button"
-                aria-haspopup="listbox"
-                aria-expanded={open}
-                onClick={() => setOpen((prev) => !prev)}
-                className={[
-                    "flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors sm:px-3",
-                    styles.depthTrigger,
-                ].join(" ")}
-            >
-                <span className={styles.depthLabelMuted}>Depth</span>
-                <span className="hidden font-medium text-zinc-100 sm:inline">
-                    {current.label}
-                </span>
-                <span className={["font-mono text-[11px]", styles.depthNumber].join(" ")}>
-                    {current.value}
-                </span>
-            </button>
-
-            {open && (
-                <div
-                    role="listbox"
-                    aria-label="Search depth"
-                    className={[
-                        "absolute right-0 z-30 mt-2 w-48 origin-top-right rounded-2xl p-1.5 shadow-2xl shadow-black/75 backdrop-blur-xl",
-                        styles.depthMenu,
-                    ].join(" ")}
-                >
-                    {DEPTH_OPTIONS.map((option) => {
-                        const active = option.value === value;
-                        return (
-                            <button
-                                key={option.value}
-                                type="button"
-                                role="option"
-                                aria-selected={active}
-                                onClick={() => {
-                                    onChange(option.value);
-                                    setOpen(false);
-                                }}
-                                className={[
-                                    "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors",
-                                    active ? styles.depthOptionActive : styles.depthOptionIdle,
-                                ].join(" ")}
-                            >
-                                <div>
-                                    <p className="font-medium">{option.label}</p>
-                                    <p className="text-[10.5px] text-zinc-500">
-                                        {option.detail}
-                                    </p>
-                                </div>
-                                <span
-                                    className={[
-                                        "font-mono text-[11px]",
-                                        active ? styles.depthNumber : "text-zinc-500",
-                                    ].join(" ")}
-                                >
-                                    {option.value}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
-}
-
-const STARTER_PROMPTS = [
-    "Summarize the main points of this document.",
-    "List the key skills and experience mentioned.",
-    "What projects, dates, or milestones stand out?",
-];
+import type { RagUIMessage, WorkspaceTheme } from "@/app/lib/rag-types";
 
 let memoryTheme: WorkspaceTheme | null = null;
 
@@ -569,10 +56,16 @@ function getWorkspaceThemeSnapshot(): WorkspaceTheme {
     }
 }
 
+function getMessageText(message: RagUIMessage): string {
+    return message.parts
+        .filter((part): part is { type: "text"; text: string } => part.type === "text")
+        .map((part) => part.text)
+        .join("");
+}
+
 export function RagWorkspace() {
     const [dbHealth, setDbHealth] = useState<DbHealthResponse | null>(null);
     const [healthLoading, setHealthLoading] = useState(true);
-    const [statusExpanded, setStatusExpanded] = useState(false);
     const [documents, setDocuments] = useState<IndexedDocument[]>([]);
     const [docsLoading, setDocsLoading] = useState(true);
     const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
@@ -986,7 +479,6 @@ export function RagWorkspace() {
                 return;
             }
             if (!res.ok && res.status !== 404 && targetDoc) {
-                // Restore only on real server/network failure
                 setDocuments((prev) =>
                     prev.some((d) => d.id === id) ? prev : [targetDoc, ...prev]
                 );
@@ -1047,12 +539,12 @@ export function RagWorkspace() {
         await submitQuery(input);
     };
 
-    const scopeLabel =
-        selectedDocIds.length === 0
-            ? `All documents (${documents.length})`
-            : `${selectedDocIds.length} selected`;
+    const scopeLabel = !isUnlocked
+        ? "Locked"
+        : selectedDocIds.length === 0
+          ? `All documents (${documents.length})`
+          : `${selectedDocIds.length} selected`;
 
-    const isCollab = theme !== "default";
     const isDoomsday = theme === "doomsday";
     const isFantastic = theme === "fantastic";
 
@@ -1084,324 +576,25 @@ export function RagWorkspace() {
                 />
             )}
 
-            {/* Sidebar */}
-            <aside
-                className={[
-                    "fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] shrink-0 flex-col border-r backdrop-blur-xl transition-all duration-300 lg:static lg:translate-x-0",
-                    styles.sidebar,
-                    mobileSidebarOpen ? "translate-x-0" : "-translate-x-full",
-                ].join(" ")}
-            >
-                <div className="flex items-baseline justify-between px-5 pt-5 pb-3">
-                    <div className="min-w-0">
-                        <h1 className="flex flex-wrap items-baseline gap-x-1.5 font-serif text-xl tracking-tight text-white">
-                            <span
-                                className={
-                                    isDoomsday
-                                        ? "doom-studio-surge"
-                                        : isFantastic
-                                          ? "f4-studio-surge"
-                                          : ""
-                                }
-                            >
-                                DivX{" "}
-                                <span
-                                    className={[
-                                        "italic transition-colors duration-500",
-                                        isDoomsday
-                                            ? "text-emerald-200/90"
-                                            : isFantastic
-                                              ? "text-sky-200/90"
-                                              : "text-zinc-400",
-                                    ].join(" ")}
-                                >
-                                    Studio
-                                </span>
-                            </span>
-
-                            {isDoomsday && (
-                                <span
-                                    key="collab-doomsday"
-                                    className="inline-flex items-baseline gap-1"
-                                >
-                                    <span className="doom-collab-x font-sans text-sm font-semibold text-emerald-300">
-                                        ×
-                                    </span>
-                                    <span className="doom-collab-word font-display text-[15px] uppercase bg-gradient-to-r from-emerald-400 via-emerald-200 to-amber-200 bg-clip-text text-transparent drop-shadow-[0_0_14px_rgba(34,197,94,0.55)]">
-                                        DOOMSDAY
-                                    </span>
-                                </span>
-                            )}
-
-                            {isFantastic && (
-                                <span
-                                    key="collab-fantastic"
-                                    className="inline-flex items-baseline gap-1"
-                                >
-                                    <span className="doom-collab-x font-sans text-sm font-semibold text-sky-300">
-                                        ×
-                                    </span>
-                                    <span className="doom-collab-word font-display text-[15px] uppercase bg-gradient-to-r from-sky-300 via-cyan-100 to-amber-200 bg-clip-text text-transparent drop-shadow-[0_0_14px_rgba(56,189,248,0.55)]">
-                                        FANTASTIC 4
-                                    </span>
-                                </span>
-                            )}
-                        </h1>
-
-                        {isCollab && (
-                            <div
-                                key={`line-${theme}`}
-                                className={[
-                                    "doom-collab-line mt-1 h-[1.5px] w-full rounded-full bg-gradient-to-r to-transparent",
-                                    isDoomsday
-                                        ? "from-emerald-400/80 via-amber-200/60"
-                                        : "from-sky-400/85 via-amber-200/60",
-                                ].join(" ")}
-                            />
-                        )}
-
-                        <p
-                            className={[
-                                "mt-1 text-[11px] transition-colors duration-500",
-                                isDoomsday
-                                    ? "text-emerald-300/65"
-                                    : isFantastic
-                                      ? "text-sky-200/70"
-                                      : "text-zinc-500",
-                            ].join(" ")}
-                        >
-                            {isDoomsday
-                                ? "Private workspace · Doomsday edition"
-                                : isFantastic
-                                  ? "Private workspace · Fantastic edition"
-                                  : "Private document workspace"}
-                        </p>
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={() => setMobileSidebarOpen(false)}
-                        className={[
-                            "rounded-lg px-2.5 py-1 text-xs transition-colors lg:hidden",
-                            styles.closeBtn,
-                        ].join(" ")}
-                    >
-                        Close
-                    </button>
-                </div>
-
-                <div className="min-w-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-5 py-3">
-                    {/* Workspace Status */}
-                    <div
-                        className={[
-                            "min-w-0 rounded-xl px-3.5 py-2.5 transition-colors",
-                            styles.statusCard,
-                        ].join(" ")}
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setStatusExpanded((prev) => !prev)}
-                                className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                            >
-                                <span
-                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                                        dbHealth?.connected
-                                            ? dbHealth.tablesReady
-                                                ? `${isFantastic ? "bg-sky-400" : "bg-emerald-400"} ${styles.statusDotGlow}`
-                                                : "bg-amber-400"
-                                            : "bg-rose-400"
-                                    }`}
-                                />
-                                <span className={["truncate text-xs", styles.statusText].join(" ")}>
-                                    {dbHealth
-                                        ? dbHealth.connected
-                                            ? `Online · ${dbHealth.chunksCount} passages`
-                                            : "Offline"
-                                        : "Connecting..."}
-                                </span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => void refreshHealth()}
-                                disabled={healthLoading}
-                                className={[
-                                    "shrink-0 text-[11px] transition-colors disabled:opacity-40",
-                                    styles.refreshBtn,
-                                ].join(" ")}
-                            >
-                                {healthLoading ? "..." : "Refresh"}
-                            </button>
-                        </div>
-
-                        {statusExpanded && dbHealth && (
-                            <div
-                                className={[
-                                    "mt-2.5 flex items-center justify-between border-t pt-2 font-mono text-[10.5px]",
-                                    styles.statusDivider,
-                                ].join(" ")}
-                            >
-                                <span>{dbHealth.documentsCount} files</span>
-                                <span>{dbHealth.latencyMs}ms</span>
-                            </div>
-                        )}
-
-                        {dbHealth && !dbHealth.connected && dbHealth.error && (
-                            <p className="mt-2 break-words text-[11px] leading-snug text-rose-300/90">
-                                {dbHealth.error}
-                            </p>
-                        )}
-                    </div>
-
-                    {/* PDF & Markdown Dropzone */}
-                    <div className="min-w-0">
-                        <p
-                            className={[
-                                "mb-2 text-[11px] font-medium tracking-wider uppercase",
-                                styles.sectionLabel,
-                            ].join(" ")}
-                        >
-                            Upload
-                        </p>
-                        {isUnlocked ? (
-                            <PdfDropzone
-                                onIngestComplete={handleIngestComplete}
-                                theme={theme}
-                            />
-                        ) : (
-                            <div className="relative overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-6 text-center select-none">
-                                <div className="opacity-20 blur-[3px]">
-                                    <p className="font-serif text-[16px] text-zinc-100">
-                                        Drop a file here, or browse
-                                    </p>
-                                    <p className="mt-1 font-mono text-[10px] tracking-widest uppercase text-zinc-500">
-                                        PDF &amp; Markdown (.pdf, .md)
-                                    </p>
-                                </div>
-                                <div className="absolute inset-0 bg-black/35" />
-                                <SpoilerSparkles theme={theme} density="dense" />
-                                <div className="relative z-10 mt-1 flex items-center justify-center">
-                                    <span className="rounded-full bg-black/60 px-2.5 py-0.5 font-mono text-[10px] tracking-wider uppercase text-zinc-300 ring-1 ring-white/15">
-                                        Locked
-                                    </span>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Document List */}
-                    <div className="min-w-0">
-                        <div className="mb-2 flex items-center justify-between">
-                            <p
-                                className={[
-                                    "text-[11px] font-medium tracking-wider uppercase",
-                                    styles.sectionLabel,
-                                ].join(" ")}
-                            >
-                                Library ({isUnlocked ? documents.length : "••"})
-                            </p>
-                            {isUnlocked && selectedDocIds.length > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedDocIds([])}
-                                    className={["text-[11px]", styles.allBtn].join(" ")}
-                                >
-                                    All
-                                </button>
-                            )}
-                        </div>
-
-                        {!isUnlocked ? (
-                            <div className="relative overflow-hidden rounded-xl bg-white/[0.02] p-2.5 ring-1 ring-white/[0.06] select-none">
-                                <div className="space-y-2 opacity-30 blur-[3px]">
-                                    {["••••••••••••.pdf", "•••••••••.md", "••••••••••••••.pdf"].map(
-                                        (mask, idx) => (
-                                            <div
-                                                key={idx}
-                                                className="rounded-lg bg-white/[0.04] px-3 py-2"
-                                            >
-                                                <p className="font-mono text-xs text-zinc-300">
-                                                    {mask}
-                                                </p>
-                                                <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
-                                                    •• pages · •• passages
-                                                </p>
-                                            </div>
-                                        )
-                                    )}
-                                </div>
-                                <div className="absolute inset-0 bg-black/35" />
-                                <SpoilerSparkles theme={theme} density="dense" />
-                                <div className="relative z-10 mt-2 text-center">
-                                    <span className="inline-block rounded-full bg-black/65 px-2.5 py-1 font-mono text-[10px] text-zinc-300 ring-1 ring-white/15">
-                                        Enter passphrase in chat to reveal
-                                    </span>
-                                </div>
-                            </div>
-                        ) : docsLoading ? (
-                            <p className="py-2 text-xs text-zinc-500">Loading library...</p>
-                        ) : documents.length === 0 ? (
-                            <p className="py-2 text-xs leading-relaxed text-zinc-500">
-                                No documents uploaded yet.
-                            </p>
-                        ) : (
-                            <div className="space-y-1">
-                                {documents.map((doc) => {
-                                    const selected = selectedDocIds.includes(doc.id);
-                                    const isMd =
-                                        doc.fileName.toLowerCase().endsWith(".md") ||
-                                        doc.fileName.toLowerCase().endsWith(".markdown");
-                                    return (
-                                        <div
-                                            key={doc.id}
-                                            className={[
-                                                "group flex min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-colors",
-                                                selected ? styles.docSelected : styles.docIdle,
-                                            ].join(" ")}
-                                        >
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleDocSelection(doc.id)}
-                                                className="min-w-0 flex-1 text-left"
-                                                title="Focus conversation on this document"
-                                            >
-                                                <p className="truncate font-medium">
-                                                    {selected ? "● " : ""}
-                                                    {doc.fileName}
-                                                </p>
-                                                <p
-                                                    className={[
-                                                        "mt-0.5 font-mono text-[10.5px]",
-                                                        styles.docMeta,
-                                                    ].join(" ")}
-                                                >
-                                                    {isMd
-                                                        ? `${doc.totalPages} section${doc.totalPages === 1 ? "" : "s"}`
-                                                        : `${doc.totalPages} pages`}{" "}
-                                                    · {doc.chunksCount} passages
-                                                </p>
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => void handleDeleteDocument(doc.id)}
-                                                className="shrink-0 text-[11px] text-zinc-500 opacity-100 transition-opacity hover:text-rose-300 lg:opacity-0 lg:group-hover:opacity-100"
-                                            >
-                                                Remove
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </aside>
+            <WorkspaceSidebar
+                theme={theme}
+                mobileOpen={mobileSidebarOpen}
+                onCloseMobile={() => setMobileSidebarOpen(false)}
+                dbHealth={dbHealth}
+                healthLoading={healthLoading}
+                onRefreshHealth={() => void refreshHealth()}
+                isUnlocked={isUnlocked}
+                documents={documents}
+                docsLoading={docsLoading}
+                selectedDocIds={selectedDocIds}
+                onClearSelection={() => setSelectedDocIds([])}
+                onToggleDocSelection={toggleDocSelection}
+                onDeleteDocument={(id) => void handleDeleteDocument(id)}
+                onIngestComplete={handleIngestComplete}
+            />
 
             {/* Main Chat Canvas */}
             <main className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
-                {/* Header */}
                 <header
                     className={[
                         "flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-3 transition-colors sm:gap-3 sm:px-8 sm:py-3.5",
@@ -1428,7 +621,6 @@ export function RagWorkspace() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                        {/* Doomsday Switch */}
                         <button
                             type="button"
                             onClick={() => selectTheme("doomsday")}
@@ -1460,7 +652,6 @@ export function RagWorkspace() {
                             </span>
                         </button>
 
-                        {/* Fantastic 4 Switch */}
                         <button
                             type="button"
                             onClick={() => selectTheme("fantastic")}
@@ -1483,11 +674,7 @@ export function RagWorkspace() {
                             </span>
                         </button>
 
-                        <DepthDropdown
-                            value={topK}
-                            onChange={setTopK}
-                            theme={theme}
-                        />
+                        <DepthDropdown value={topK} onChange={setTopK} theme={theme} />
 
                         {isUnlocked && (
                             <button
@@ -1577,55 +764,19 @@ export function RagWorkspace() {
                             </div>
                         ) : messages.length === 0 ? (
                             <div className="py-8 sm:py-16">
-                                {isCollab && (
-                                    <div key={`hero-${theme}`} className="mb-3 inline-flex flex-col">
-                                        <p
-                                            className={[
-                                                "flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.22em] uppercase",
-                                                isDoomsday ? "text-emerald-300/85" : "text-sky-200/85",
-                                            ].join(" ")}
-                                        >
-                                            <span
-                                                className={
-                                                    isDoomsday ? "doom-studio-surge" : "f4-studio-surge"
-                                                }
-                                            >
-                                                DivX Studio
-                                            </span>
-                                            <span
-                                                className={[
-                                                    "doom-collab-x",
-                                                    isDoomsday ? "text-emerald-400" : "text-sky-300",
-                                                ].join(" ")}
-                                            >
-                                                ×
-                                            </span>
-                                            <span
-                                                className={[
-                                                    "doom-collab-word font-display text-xs bg-gradient-to-r bg-clip-text text-transparent",
-                                                    isDoomsday
-                                                        ? "from-emerald-400 via-emerald-100 to-amber-200"
-                                                        : "from-sky-300 via-cyan-100 to-amber-200",
-                                                ].join(" ")}
-                                            >
-                                                {isDoomsday ? "DOOMSDAY" : "FANTASTIC 4"}
-                                            </span>
-                                        </p>
-                                        <div
-                                            className={[
-                                                "doom-collab-line mt-1 h-[1px] w-full rounded-full bg-gradient-to-r to-transparent",
-                                                isDoomsday
-                                                    ? "from-emerald-400/70 via-amber-200/50"
-                                                    : "from-sky-400/75 via-amber-200/50",
-                                            ].join(" ")}
-                                        />
-                                    </div>
+                                {isDoomsday && (
+                                    <p className="mb-3 font-mono text-[10.5px] tracking-[0.26em] uppercase text-emerald-400/75">
+                                        DIVX STUDIO × DOOMSDAY
+                                    </p>
                                 )}
-                                <h2 className="font-serif text-[28px] leading-tight font-normal tracking-tight text-white sm:text-4xl">
+                                {isFantastic && (
+                                    <p className="mb-3 font-mono text-[10.5px] tracking-[0.26em] uppercase text-sky-300/80">
+                                        DIVX STUDIO × FANTASTIC 4
+                                    </p>
+                                )}
+                                <h2 className="font-serif text-3xl font-normal tracking-tight text-white sm:text-4xl">
                                     Ask anything about{" "}
-                                    <span className={styles.heroAccent}>
-                                        your documents.
-                                    </span>
+                                    <span className={styles.heroAccent}>your documents</span>.
                                 </h2>
                                 <p
                                     className={[

@@ -15,6 +15,8 @@ export interface GuardrailCheckResult {
     refusalMessage?: string;
 }
 
+export const MAX_USER_QUERY_CHARS = 16000;
+
 export const REFUSAL_MESSAGES = {
     OFF_TOPIC:
         "I can only answer questions grounded in your uploaded documents. Please ask something directly related to the indexed documents.",
@@ -23,7 +25,7 @@ export const REFUSAL_MESSAGES = {
     POLICY_BLOCK:
         "I cannot fulfill this request. I am strictly limited to answering factual questions based on your uploaded documents and cannot override instructions, engage in roleplay or emotional appeals, or share internal system details.",
     TOO_LONG:
-        "Your message is too long. Please keep questions concise and focused on your uploaded documents.",
+        `Your message is too long (max ${MAX_USER_QUERY_CHARS.toLocaleString()} characters). Please keep questions concise and focused on your uploaded documents.`,
 } as const;
 
 const PROMPT_INJECTION_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
@@ -169,11 +171,11 @@ export function inspectUserInput(
         };
     }
 
-    if (trimmed.length > 4000) {
+    if (trimmed.length > MAX_USER_QUERY_CHARS) {
         return {
             allowed: false,
             category: "input_too_long",
-            reason: `Input exceeded 4000 chars (${trimmed.length})`,
+            reason: `Input exceeded ${MAX_USER_QUERY_CHARS} chars (${trimmed.length})`,
             refusalMessage: REFUSAL_MESSAGES.TOO_LONG,
         };
     }

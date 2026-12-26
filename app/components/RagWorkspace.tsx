@@ -18,6 +18,7 @@ import {
 import { MarkdownMessage } from "@/app/components/MarkdownMessage";
 import { PdfDropzone, type IngestCompleteData } from "@/app/components/PdfDropzone";
 import { SpoilerSparkles } from "@/app/components/SpoilerSparkles";
+import { MAX_USER_QUERY_CHARS } from "@/app/lib/guardrails";
 import type {
     RagSourceCitation,
     RagUIMessage,
@@ -95,7 +96,7 @@ const WORKSPACE_THEME_STYLES: Record<
         starterChip: "bg-white/[0.04] text-zinc-300 hover:bg-white/[0.09] hover:text-white",
         emptyHint: "text-zinc-500",
         mobileUploadBtn: "bg-white/[0.07] text-zinc-200 hover:bg-white/[0.12]",
-        userBubble: "bg-white/[0.08]",
+        userBubble: "bg-white/[0.08] ring-1 ring-white/[0.08]",
         sourcesToggle: "text-zinc-400 hover:text-zinc-200",
         sourcesTime: "text-zinc-500",
         sourceCard: "bg-white/[0.03]",
@@ -134,7 +135,7 @@ const WORKSPACE_THEME_STYLES: Record<
         starterChip: "bg-[#05120b]/80 text-emerald-100/90 ring-1 ring-emerald-500/25 backdrop-blur-md hover:-translate-y-0.5 hover:bg-emerald-950/90 hover:text-white hover:ring-emerald-400/55 hover:shadow-[0_6px_22px_-6px_rgba(34,197,94,0.5)] active:translate-y-0",
         emptyHint: "text-emerald-300/70",
         mobileUploadBtn: "bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/40 hover:bg-emerald-500/30",
-        userBubble: "bg-gradient-to-br from-emerald-950/90 via-[#071a10]/90 to-black/90 ring-1 ring-emerald-400/25 shadow-[0_8px_28px_-12px_rgba(16,185,129,0.4)]",
+        userBubble: "bg-[#061810]/85 ring-1 ring-emerald-400/25 shadow-[0_8px_24px_-12px_rgba(16,185,129,0.3)]",
         sourcesToggle: "text-emerald-400/80 hover:text-emerald-200",
         sourcesTime: "text-emerald-500/70",
         sourceCard: "bg-[#05110b]/85 ring-1 ring-emerald-500/20",
@@ -173,7 +174,7 @@ const WORKSPACE_THEME_STYLES: Record<
         starterChip: "bg-[#051024]/80 text-sky-100/90 ring-1 ring-sky-400/25 backdrop-blur-md hover:-translate-y-0.5 hover:bg-sky-950/90 hover:text-white hover:ring-sky-300/60 hover:shadow-[0_6px_22px_-6px_rgba(56,189,248,0.5)] active:translate-y-0",
         emptyHint: "text-sky-200/75",
         mobileUploadBtn: "bg-sky-500/20 text-sky-100 ring-1 ring-sky-300/40 hover:bg-sky-500/30",
-        userBubble: "bg-gradient-to-br from-sky-950/90 via-[#081a38]/90 to-[#030916]/95 ring-1 ring-sky-400/30 shadow-[0_8px_28px_-12px_rgba(56,189,248,0.45)]",
+        userBubble: "bg-[#071833]/85 ring-1 ring-sky-400/30 shadow-[0_8px_24px_-12px_rgba(56,189,248,0.35)]",
         sourcesToggle: "text-sky-300/85 hover:text-sky-100",
         sourcesTime: "text-sky-400/70",
         sourceCard: "bg-[#040d1e]/85 ring-1 ring-sky-400/20",
@@ -273,6 +274,49 @@ function SourcesPanel({
                     })}
                 </div>
             )}
+        </div>
+    );
+}
+
+function UserMessageBubble({
+    text,
+    bubbleClass,
+}: {
+    text: string;
+    bubbleClass: string;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const isLong = text.length > 320 || text.split("\n").length > 6;
+
+    return (
+        <div className="flex justify-end">
+            <div
+                className={[
+                    "max-w-[88%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed text-white sm:max-w-[82%]",
+                    bubbleClass,
+                ].join(" ")}
+            >
+                <div
+                    className={[
+                        "relative",
+                        isLong && !expanded ? "max-h-32 overflow-hidden" : "",
+                    ].join(" ")}
+                >
+                    <p className="break-words whitespace-pre-wrap">{text}</p>
+                    {isLong && !expanded && (
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/60 to-transparent" />
+                    )}
+                </div>
+                {isLong && (
+                    <button
+                        type="button"
+                        onClick={() => setExpanded((prev) => !prev)}
+                        className="mt-1.5 text-[11px] font-medium text-zinc-300/80 underline underline-offset-2 transition-colors hover:text-white"
+                    >
+                        {expanded ? "Show less" : "Show more"}
+                    </button>
+                )}
+            </div>
         </div>
     );
 }
@@ -449,6 +493,7 @@ export function RagWorkspace() {
     const [ignitingTheme, setIgnitingTheme] = useState<WorkspaceTheme | null>(null);
 
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const ignitionTimerRef = useRef<number | null>(null);
     const authMsgSeqRef = useRef(0);
     const docsFetchSeqRef = useRef(0);
@@ -637,6 +682,13 @@ export function RagWorkspace() {
             cancelled = true;
         };
     }, []);
+
+    useEffect(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${Math.min(el.scrollHeight, 192)}px`;
+    }, [input]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1529,18 +1581,11 @@ export function RagWorkspace() {
 
                                 if (isUser) {
                                     return (
-                                        <div key={message.id} className="flex justify-end">
-                                            <div
-                                                className={[
-                                                    "max-w-[88%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed text-white sm:max-w-[82%]",
-                                                    styles.userBubble,
-                                                ].join(" ")}
-                                            >
-                                                <p className="break-words whitespace-pre-wrap">
-                                                    {text}
-                                                </p>
-                                            </div>
-                                        </div>
+                                        <UserMessageBubble
+                                            key={message.id}
+                                            text={text}
+                                            bubbleClass={styles.userBubble}
+                                        />
                                     );
                                 }
 
@@ -1588,9 +1633,18 @@ export function RagWorkspace() {
                         ].join(" ")}
                     >
                         <textarea
+                            ref={textareaRef}
                             rows={1}
                             value={input}
-                            onChange={(e) => setInput(e.target.value)}
+                            maxLength={isUnlocked ? MAX_USER_QUERY_CHARS : undefined}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setInput(
+                                    isUnlocked && val.length > MAX_USER_QUERY_CHARS
+                                        ? val.slice(0, MAX_USER_QUERY_CHARS)
+                                        : val
+                                );
+                            }}
                             onKeyDown={(e) => {
                                 if (e.key === "Enter" && !e.shiftKey) {
                                     e.preventDefault();
@@ -1610,8 +1664,21 @@ export function RagWorkspace() {
                                       ? "Upload a PDF or Markdown file first, then ask a question..."
                                       : "Ask a question..."
                             }
-                            className="max-h-36 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:text-sm"
+                            className="max-h-48 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none sm:text-sm"
                         />
+
+                        {isUnlocked && input.length > MAX_USER_QUERY_CHARS * 0.8 && (
+                            <span
+                                className={[
+                                    "shrink-0 font-mono text-[10.5px]",
+                                    input.length >= MAX_USER_QUERY_CHARS
+                                        ? "text-amber-300"
+                                        : "text-zinc-400",
+                                ].join(" ")}
+                            >
+                                {input.length.toLocaleString()}/{MAX_USER_QUERY_CHARS.toLocaleString()}
+                            </span>
+                        )}
 
                         {isStreaming ? (
                             <button

@@ -2,6 +2,13 @@
 
 import React, { useState } from "react";
 import { MermaidDiagram } from "@/app/components/MermaidDiagram";
+import {
+    ChartVisual,
+    CompareVisual,
+    FlowVisual,
+    KpiVisual,
+    TimelineVisual,
+} from "@/app/components/VisualBlocks";
 import type { WorkspaceTheme } from "@/app/lib/rag-types";
 
 const MARKDOWN_THEME_STYLES: Record<
@@ -238,7 +245,8 @@ export function MarkdownMessage({
             }
             if (i < lines.length) i++;
             const codeText = codeLines.join("\n");
-            if (lang.toLowerCase() === "mermaid") {
+            const langKey = lang.toLowerCase();
+            if (langKey === "mermaid") {
                 blocks.push(
                     <MermaidDiagram
                         key={`mmd-${i}`}
@@ -248,6 +256,16 @@ export function MarkdownMessage({
                         headerClass={styles.codeHeader}
                     />
                 );
+            } else if (langKey === "flow") {
+                blocks.push(<FlowVisual key={`flow-${i}`} code={codeText} theme={theme} />);
+            } else if (langKey === "timeline") {
+                blocks.push(<TimelineVisual key={`tl-${i}`} code={codeText} theme={theme} />);
+            } else if (langKey === "chart") {
+                blocks.push(<ChartVisual key={`ch-${i}`} code={codeText} theme={theme} />);
+            } else if (langKey === "kpi" || langKey === "metrics") {
+                blocks.push(<KpiVisual key={`kpi-${i}`} code={codeText} theme={theme} />);
+            } else if (langKey === "compare") {
+                blocks.push(<CompareVisual key={`cmp-${i}`} code={codeText} theme={theme} />);
             } else {
                 blocks.push(
                     <CodeBlock

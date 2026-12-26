@@ -63,59 +63,62 @@ function getMessageText(message: RagUIMessage): string {
         .join("");
 }
 
-const THINKING_PHRASES = [
-    "Sifting through passages",
-    "Cross-referencing sections",
-    "Connecting the dots",
-    "Synthesizing grounded answer",
+const THINKING_WORDS = [
+    "pondering",
+    "simmering",
+    "untangling",
+    "brewing",
+    "percolating",
+    "chewing on it",
 ] as const;
 
-function ThinkingCue({
-    theme,
-    thinkingClass,
-}: {
-    theme: WorkspaceTheme;
-    thinkingClass: string;
-}) {
-    const [idx, setIdx] = useState(0);
+const SCRAMBLE_CHARS = "abcdefghijklmnopqrstuvwxyz·•";
+
+function ThinkingCue() {
+    const [wordIdx, setWordIdx] = useState(0);
+    const [display, setDisplay] = useState<string>(THINKING_WORDS[0]);
 
     useEffect(() => {
-        const timer = window.setInterval(() => {
-            setIdx((prev) => (prev + 1) % THINKING_PHRASES.length);
-        }, 1900);
-        return () => window.clearInterval(timer);
+        const wordTimer = window.setInterval(() => {
+            setWordIdx((prev) => (prev + 1) % THINKING_WORDS.length);
+        }, 2200);
+        return () => window.clearInterval(wordTimer);
     }, []);
 
-    const dotColor =
-        theme === "doomsday"
-            ? "bg-emerald-400"
-            : theme === "fantastic"
-              ? "bg-sky-400"
-              : "bg-zinc-300";
+    useEffect(() => {
+        const target = THINKING_WORDS[wordIdx];
+        let step = 0;
+        const scrambleTimer = window.setInterval(() => {
+            step++;
+            if (step >= 7) {
+                setDisplay(target);
+                window.clearInterval(scrambleTimer);
+                return;
+            }
+            const scrambled = target
+                .split("")
+                .map((ch, i) => {
+                    if (ch === " ") return " ";
+                    if (i < Math.floor((step / 7) * target.length)) return ch;
+                    return SCRAMBLE_CHARS[
+                        Math.floor(Math.random() * SCRAMBLE_CHARS.length)
+                    ];
+                })
+                .join("");
+            setDisplay(scrambled);
+        }, 45);
+        return () => window.clearInterval(scrambleTimer);
+    }, [wordIdx]);
 
     return (
-        <div className="flex items-center gap-2.5 py-1">
-            <span className="relative flex h-2 w-2 shrink-0">
-                <span
-                    className={[
-                        "absolute inline-flex h-full w-full animate-ping rounded-full opacity-75",
-                        dotColor,
-                    ].join(" ")}
-                />
-                <span
-                    className={[
-                        "relative inline-flex h-2 w-2 rounded-full",
-                        dotColor,
-                    ].join(" ")}
-                />
+        <div className="flex items-center gap-2.5 py-1 text-zinc-400">
+            <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="h-1 w-1 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.25s]" />
+                <span className="h-1 w-1 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.12s]" />
+                <span className="h-1 w-1 animate-bounce rounded-full bg-zinc-400" />
             </span>
-            <p
-                className={[
-                    "animate-pulse font-serif text-base italic transition-opacity duration-300",
-                    thinkingClass,
-                ].join(" ")}
-            >
-                {THINKING_PHRASES[idx]}...
+            <p className="font-mono text-xs tracking-wide text-zinc-400/90">
+                {display}
             </p>
         </div>
     );
@@ -927,7 +930,7 @@ export function RagWorkspace() {
                             (!messages.length ||
                                 messages[messages.length - 1]?.role !== "assistant" ||
                                 !getMessageText(messages[messages.length - 1]).trim()) && (
-                                <ThinkingCue theme={theme} thinkingClass={styles.thinking} />
+                                <ThinkingCue />
                             )}
 
                         {error && (

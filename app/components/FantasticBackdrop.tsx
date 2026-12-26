@@ -371,39 +371,42 @@ export function FantasticBackdrop({
 
             {/* Dramatic Cosmic Hyperspace & Sunburst Transition on Activation */}
             {igniting && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden">
+                <div className="fixed inset-0 z-50 overflow-hidden lg:pl-80">
                     <div
                         className="f4-cosmic-flash absolute inset-0"
                         style={{
                             background:
-                                "radial-gradient(circle at 60% 35%, rgba(186, 230, 253, 0.52) 0%, rgba(14, 165, 233, 0.36) 28%, rgba(251, 191, 36, 0.14) 52%, rgba(2, 6, 17, 0.92) 85%)",
+                                "radial-gradient(circle at 58% 50%, rgba(186, 230, 253, 0.52) 0%, rgba(14, 165, 233, 0.36) 28%, rgba(251, 191, 36, 0.14) 52%, rgba(2, 6, 17, 0.92) 85%)",
                         }}
                     />
 
-                    {/* Expanding Retro-Cosmic Sunburst */}
-                    <svg
-                        viewBox="0 0 800 800"
-                        className="f4-sunburst-expand absolute h-[120vmax] w-[120vmax]"
-                        fill="none"
-                    >
-                        {SUNBURST_RAYS.map((angle) => (
-                            <line
-                                key={angle}
-                                x1="400"
-                                y1="400"
-                                x2="400"
-                                y2="0"
-                                stroke={angle % 40 === 0 ? "rgba(253,230,138,0.6)" : "rgba(125,211,252,0.55)"}
-                                strokeWidth="2.2"
-                                transform={`rotate(${angle} 400 400)`}
-                            />
-                        ))}
-                    </svg>
+                    {/* Centered on the chat window (matching the background 4 crest) */}
+                    <div className="relative flex h-full w-full items-center justify-center">
+                        {/* Expanding Retro-Cosmic Sunburst */}
+                        <svg
+                            viewBox="0 0 800 800"
+                            className="f4-sunburst-expand absolute h-[120vmax] w-[120vmax]"
+                            fill="none"
+                        >
+                            {SUNBURST_RAYS.map((angle) => (
+                                <line
+                                    key={angle}
+                                    x1="400"
+                                    y1="400"
+                                    x2="400"
+                                    y2="0"
+                                    stroke={angle % 40 === 0 ? "rgba(253,230,138,0.6)" : "rgba(125,211,252,0.55)"}
+                                    strokeWidth="2.2"
+                                    transform={`rotate(${angle} 400 400)`}
+                                />
+                            ))}
+                        </svg>
 
-                    {/* Expanding Cosmic 4 Shockwave Emblem */}
-                    <div className="f4-emblem-bloom relative flex items-center justify-center">
-                        <div className="absolute h-80 w-80 rounded-full border-2 border-sky-300/65 shadow-[0_0_90px_18px_rgba(56,189,248,0.45),inset_0_0_60px_rgba(253,230,138,0.22)]" />
-                        <FourEmblemIcon className="h-40 w-40 text-sky-100 drop-shadow-[0_0_32px_rgba(125,211,252,0.9)]" />
+                        {/* Expanding Cosmic 4 Shockwave Emblem */}
+                        <div className="f4-emblem-bloom relative flex items-center justify-center">
+                            <div className="absolute h-80 w-80 rounded-full border-2 border-sky-300/65 shadow-[0_0_90px_18px_rgba(56,189,248,0.45),inset_0_0_60px_rgba(253,230,138,0.22)]" />
+                            <FourEmblemIcon className="h-40 w-40 text-sky-100 drop-shadow-[0_0_32px_rgba(125,211,252,0.9)]" />
+                        </div>
                     </div>
                 </div>
             )}

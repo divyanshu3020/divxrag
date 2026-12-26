@@ -49,6 +49,24 @@ html[data-theme="fantastic"] body {
     linear-gradient(160deg, #020611 0%, #051126 48%, #081b38 78%, #020611 100%);
 }
 
+/* Theme-aware text selection highlight */
+::selection {
+  background-color: rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+}
+
+html[data-theme="doomsday"] ::selection {
+  background-color: rgba(16, 185, 129, 0.34);
+  color: #ecfdf5;
+  text-shadow: 0 0 8px rgba(52, 211, 153, 0.35);
+}
+
+html[data-theme="fantastic"] ::selection {
+  background-color: rgba(56, 189, 248, 0.34);
+  color: #f0f9ff;
+  text-shadow: 0 0 8px rgba(125, 211, 252, 0.35);
+}
+
 /* Sleek dark custom scrollbars */
 * {
   scrollbar-width: thin;
